@@ -139,6 +139,49 @@ cover 197 countries. Tricky cases:
 Native letters are kept where English commonly uses them (Colón, Córdoba, Guaraní,
 Bolívar, Króna, Złoty, Tögrög, Đồng, Tālā, Paʻanga).
 
+## Area and population (`area`, `pop`; used by the Size compare quiz)
+
+Both fields come from the `AREA_POP` table in `countries.js` (`id: [area, pop]`); the build fails if a country is missing
+or if two countries share the same area or the same population (a pair with no right answer).
+
+- **Area** is total area in km2 (land + inland water) as commonly listed by the UN Statistics Division and the CIA World
+  Factbook, as whole numbers; Vatican City is 0.49 and Monaco 2.02. Where the two disagree by a few hundred km2 one common
+  figure is used (the quiz only asks pairs whose areas differ by at least 15%, so such differences never decide a question).
+  Finland uses the Factbook's 338,145; Germany 357,114; Spain 505,990 (mainland, Balearics, Canaries, Ceuta and Melilla);
+  Japan 377,930; South Korea 100,210; South Africa 1,219,090; Italy 301,340.
+- **Population** is the UN World Population Prospects 2024 estimate for mid-2024, rounded to an integer. These are
+  estimates, not census counts; they are entered as published rounded figures and the small-country values (Nauru, Palau,
+  Tuvalu, Micronesia, Marshall Islands, ...) are the least certain. The quiz compares pairs whose populations differ by at
+  least 15%, so a few thousand people either way does not matter. India is ahead of China (about 1.451 billion vs
+  1.419 billion), and the page shows them as "1.45 billion" and "1.42 billion". WPP 2024 does not publish Kosovo and
+  Taiwan separately (Kosovo is inside Serbia, Taiwan inside China); their figures are national estimates (Kosovo about 1.76
+  million, Taiwan about 23.4 million).
+
+Judgement calls, matching what the map draws:
+
+| Country | Figure used | Why |
+|---|---|---|
+| France | 643,801 km2 (Factbook total: metropolitan France plus the five overseas departments and regions) | The usual "France" total as the site counts it; overseas collectivities (Polynesia, New Caledonia, ...) are not included. Population 64.8 million is France with the overseas departments. |
+| Denmark | 42,933 km2 | Without Greenland (2.17 million km2) and the Faroe Islands, as the map shows. Population 5.98 million, also without them. |
+| Netherlands | 41,850 km2 | European Netherlands only, not Aruba, Curacao, Sint Maarten or the Caribbean Netherlands. |
+| United Kingdom | 243,610 km2 | The UK itself, not Crown dependencies or overseas territories. |
+| United States | 9,833,517 km2 | UN / Factbook total area including the Great Lakes and territorial waters of the 50 states and DC (9,147,593 km2 is land only); the territories are not included. China is 9,596,961 km2, so the US is slightly bigger, and the Factbook's older 9,826,675 gives the same order. |
+| Morocco | 446,550 km2 | Without Western Sahara (about 266,000 km2), which is left gray on the map. Population is also Morocco proper. |
+| Ukraine | 603,550 km2 | Includes Crimea, as internationally recognised (the map shows it as part of Ukraine). The population estimate is the UN figure for Ukraine in those borders. |
+| Serbia | 77,474 km2 | Without Kosovo (Kosovo is its own country here: 10,887 km2). |
+| Cyprus | 9,251 km2 | The whole island (Republic of Cyprus plus the north), the Factbook / UN figure; the quiz counts Cyprus as a single country. |
+| Palestine | 6,020 km2 (West Bank 5,655 + Gaza Strip 365) | The State of Palestine as drawn on the map. Population is the UN estimate for the Palestinian territory. |
+| Taiwan | 36,193 km2 | Main island plus Penghu, Kinmen and Matsu. |
+| Georgia | 69,700 km2 | Including Abkhazia and South Ossetia, as the map draws them. |
+| Azerbaijan | 86,600 km2 | Including Nakhchivan. |
+| Russia | 17,098,246 km2 | Including Crimea in the UN figure, as in the Factbook. Russia is the biggest country by area and Vatican City the smallest (0.49 km2). |
+| Sudan / South Sudan | 1,861,484 / 619,745 km2 | Post-2011 split. |
+| Kazakhstan | 2,724,900 km2 | Factbook figure. |
+| Tanzania | 945,087 km2 | Mainland plus Zanzibar. |
+| Bahrain, Singapore, Maldives | 765 / 719 / 300 km2 | Commonly listed figures; Singapore's area grows slowly with land reclamation. |
+
+Both numbers describe the whole country as the quiz counts it; dependent territories are never added to the owner.
+
 ## Empty slots for later
 
 Nothing is reserved at the moment; add new facts as new fields in `countries.js`.
