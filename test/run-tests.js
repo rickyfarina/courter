@@ -1,0 +1,183 @@
+// End-to-end test for every built quiz page.
+//
+//   npm run build && npm test           test every page
+//   npm test -- world us-states         test only pages whose file name contains one of these words
+//
+// For each page it opens the file in a phone-sized Chromium window and:
+//   1. types every answer letter by letter (like a person would) and checks the score reaches 100%;
+//   2. types every alias on its own and checks it lights up the right place and nothing else;
+//   3. types names that must NOT match (e.g. "Congo", "Korea", "St Kitts") and checks nothing lights up,
+//      even after waiting and pressing Enter;
+//   4. on a few pages, checks the ~900 ms wait for names that are the start of a longer name (Niger / Nigeria).
+// The "place it" pages get their own check: tapping each target in turn must reach 100%.
+const fs = require('fs');
+const path = require('path');
+const { chromium, devices } = require('playwright');
+
+const DOCS = path.join(__dirname, '..', 'docs');
+
+// Names that must never be accepted on any page of the given kind. They are typed letter by
+// letter, so none may START with a real answer ("Washington DC" would rightly light Washington
+// as soon as "Washington" is typed).
+const MUST_NOT_MATCH = {
+  countries: ['Congo', 'Korea', 'St Kitts', 'Saint Vincent', 'St Vincent and Grenadines', 'Trinidad', 'Bosnia', 'Antigua',
+    'Papua', 'Sao Tome', 'Macedonia', 'Timor', 'Emirates', 'Dominican', 'Marshall', 'Solomon', 'Bissau', 'S Sudan',
+    'Central Africa', 'Arab Emirates', 'Vatican', 'Micronesia Federated'],
+  capitals: ['Guatemala', 'Panama', 'Mexico', 'Kuwait', 'Delhi', 'Port', 'Santo', 'Abu', 'Tel Aviv', 'Sao', 'Bandar',
+    'Kuala', 'Addis', 'Sri', 'Dar', 'Port of', 'Washington State', 'Saint Johns Newfoundland', 'Jayawardenepura Kotte'],
+  states: ['Carolina', 'Dakota', 'Hampshire', 'Jersey', 'Wash', 'DC', 'District of Columbia', 'Rhode', 'Virgina', 'Mass',
+    'NY', 'CA', 'Mexico', 'York', 'West'],
+  'state capitals': ['Salt Lake', 'Jefferson', 'Oklahoma', 'Carson', 'Little', 'Paul', 'Baton', 'Santa', 'Des', 'Lake City',
+    'St Paul Minnesota', 'Rock'],
+};
+// [page, prefix name, longer name]: typing the prefix must wait ~900 ms before it counts.
+const AMBIGUOUS = [
+  ['africa.html', 'Niger', 'Nigeria'], ['africa.html', 'Guinea', 'Guinea-Bissau'],
+  ['western.html', 'Dominica', 'Dominican Republic'],
+];
+
+function kindOf(data) {
+  if (data.mode === 'capitals') return data.noun === 'capitals' && data.title === 'United States' ? 'state capitals' : 'capitals';
+  return data.noun === 'states' ? 'states' : 'countries';
+}
+
+async function testTypingPage(page, file, fails) {
+  const data = await page.evaluate(() => DATA);
+  const inp = page.locator('#inp');
+  const total = data.quiz.length;
+  const isFound = id => page.evaluate(id => byId[id].found, id);
+  const foundIds = () => page.evaluate(() => items.filter(i => i.found).map(i => i.id));
+  const clear = () => page.evaluate(() => { inp.value = ''; clearTimeout(pend); });
+  async function typeAndWait(text, id) {
+    await inp.click();
+    await page.keyboard.type(text);
+    try { await page.waitForFunction(id => byId[id].found, id, { timeout: 1600 }); } catch { /* checked by caller */ }
+    await clear();
+  }
+
+  // 1. every primary answer
+  for (const q of data.quiz) {
+    await typeAndWait(q.name, q.id);
+    if (!(await isFound(q.id))) fails.push(`${file}: "${q.name}" did not light up ${q.place || q.name}`);
+  }
+  const score = Number(await page.locator('#n').textContent());
+  const done = (await page.locator('#done').textContent()) || '';
+  if (score !== total || !done.startsWith(`All ${total} found`)) fails.push(`${file}: score ${score}/${total}, finish message "${done}"`);
+
+  // 2. every alias, one at a time from a fresh board
+  let aliasCount = 0;
+  for (const q of data.quiz) for (const a of q.aliases) {
+    await page.evaluate(() => reset());
+    await typeAndWait(a, q.id);
+    const ids = await foundIds();
+    aliasCount++;
+    if (ids.length !== 1 || ids[0] !== q.id) fails.push(`${file}: alias "${a}" lit [${ids.join(',')}] instead of ${q.id} (${q.place || q.name})`);
+  }
+
+  // 3. names that must not match (typed, waited on, then Enter)
+  await page.evaluate(() => reset());
+  const negatives = MUST_NOT_MATCH[kindOf(data)];
+  for (const bad of negatives) {
+    await inp.click();
+    await page.keyboard.type(bad);
+    await page.waitForTimeout(1050);
+    await page.keyboard.press('Enter');
+    const ids = await foundIds();
+    if (ids.length) { fails.push(`${file}: "${bad}" wrongly matched ${ids.join(',')}`); await page.evaluate(() => reset()); }
+    await clear();
+  }
+
+  // 4. the prefix wait
+  for (const [f, short, long] of AMBIGUOUS) if (f === file) {
+    await page.evaluate(() => reset());
+    const it = data.quiz.find(q => q.name === short);
+    await inp.click(); await page.keyboard.type(short);
+    await page.waitForTimeout(300);
+    const early = await isFound(it.id);
+    await page.waitForTimeout(900);
+    const late = await isFound(it.id);
+    if (early || !late) fails.push(`${file}: "${short}" (prefix of ${long}) should wait ~900 ms: found at 300 ms=${early}, at 1200 ms=${late}`);
+    await clear();
+  }
+  return `${total} answers, ${aliasCount} aliases, ${negatives.length} must-not-match`;
+}
+
+async function testPlacePage(page, file, fails) {
+  const data = await page.evaluate(() => DATA);
+  const total = data.quiz.length;
+  // A wrong tap first: it must not score and must give a hint.
+  const first = await page.evaluate(() => current().id);
+  const wrong = data.quiz.find(q => q.id !== first);
+  await page.evaluate(id => guess(id), wrong.id);
+  const hint = (await page.locator('#hot').textContent()) || '';
+  if (!/km|warmer|colder|hot|cold/i.test(hint)) fails.push(`${file}: wrong tap gave no hot/cold hint ("${hint}")`);
+  if (Number(await page.locator('#n').textContent()) !== 0) fails.push(`${file}: wrong tap scored`);
+  await page.evaluate(() => reset());
+  // Then the right answer every time, through a real tap on the shape when possible.
+  for (let i = 0; i < total; i++) {
+    const id = await page.evaluate(() => current() && current().id);
+    if (!id) { fails.push(`${file}: ran out of targets after ${i}`); break; }
+    await page.evaluate(id => guess(id), id);
+  }
+  const score = Number(await page.locator('#n').textContent());
+  const done = (await page.locator('#done').textContent()) || '';
+  if (score !== total || !/^All \d+ placed/.test(done)) fails.push(`${file}: place score ${score}/${total}, "${done}"`);
+  // A real finger tap on a big country must count as a guess.
+  await page.evaluate(() => reset());
+  const big = await page.evaluate(() => { const it = items.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0]; forceTarget(it.id); return it.id; });
+  const box = await page.locator(`path[data-id="${big}"]`).boundingBox();
+  const cen = await page.evaluate(id => { const it = byId[id]; const r = svg.getBoundingClientRect(); return [r.left + (it.cx - view.x) / view.w * r.width, r.top + (it.cy - view.y) / view.h * r.height]; }, big);
+  if (box) {
+    await page.touchscreen.tap(cen[0], cen[1]);
+    await page.waitForTimeout(400);
+    if (Number(await page.locator('#n').textContent()) !== 1) fails.push(`${file}: tapping the target on screen did not score`);
+  }
+  return `${total} targets placed`;
+}
+
+(async () => {
+  const filters = process.argv.slice(2);
+  if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
+  const files = fs.readdirSync(DOCS).filter(f => f.endsWith('.html') && f !== 'index.html')
+    .filter(f => !filters.length || filters.some(w => f.includes(w))).sort();
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ ...devices['iPhone 14 Pro'] }); // mobile first
+  const fails = [];
+
+  // Home page: every link must point at a page that exists.
+  if (!filters.length) {
+    const page = await context.newPage();
+    await page.goto('file://' + path.join(DOCS, 'index.html'));
+    const links = await page.$$eval('a', as => as.map(a => a.getAttribute('href')));
+    for (const l of links) if (!fs.existsSync(path.join(DOCS, l))) fails.push(`index.html links to missing ${l}`);
+    const pages = fs.readdirSync(DOCS).filter(f => f.endsWith('.html') && f !== 'index.html');
+    for (const p of pages) if (!links.includes(p)) fails.push(`index.html has no link to ${p}`);
+    console.log(`index.html: ${links.length} links`);
+    await page.close();
+  }
+
+  // Test several pages at once; each page waits a lot (prefix delays), so this saves time.
+  const queue = files.slice();
+  const worker = async () => { for (let file; (file = queue.shift());) await testFile(file); };
+  async function testFile(file) {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:')) errors.push('network request to ' + r.url()); });
+    await page.goto('file://' + path.join(DOCS, file));
+    const t0 = Date.now(), mine = [];
+    let summary;
+    try {
+      const mode = await page.evaluate(() => DATA.mode);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : await testTypingPage(page, file, mine);
+    } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
+    for (const e of errors) mine.push(`${file}: ${e}`);
+    fails.push(...mine);
+    console.log(`${mine.length ? 'FAIL' : 'PASS'}  ${file.padEnd(24)} ${summary || ''}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    await page.close();
+  }
+  await Promise.all(Array.from({ length: Number(process.env.TEST_WORKERS) || 4 }, worker));
+  await browser.close();
+  if (fails.length) { console.log('\nProblems:\n  ' + fails.join('\n  ')); process.exit(1); }
+  console.log(`\nAll ${files.length} pages passed.`);
+})();
