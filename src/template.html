@@ -82,7 +82,7 @@
       <div class="time" id="time">0:00</div>
     </div>
     <div class="row">
-      <input type="text" id="inp" placeholder="Type a country…" autocomplete="off" autocapitalize="off"
+      <input type="text" id="inp" placeholder="Type…" autocomplete="off" autocapitalize="off"
              autocorrect="off" spellcheck="false" enterkeyhint="done">
       <button id="give">Give up</button>
       <button id="reset">Reset</button>
@@ -109,17 +109,16 @@ const NS = 'http://www.w3.org/2000/svg';
 const svg = document.getElementById('svg');
 const inp = document.getElementById('inp');
 const W = DATA.W, H = DATA.H;
-document.getElementById('title').textContent = DATA.title + ' — Countries';
+document.getElementById('title').textContent = DATA.heading;
+inp.placeholder = DATA.placeholder;
+// In the capitals quizzes the answer is the capital and `place` is its country or state.
+const tipText = it => it.place ? `${it.name} \u2014 ${it.place}` : it.name;
 document.getElementById('hint').textContent = DATA.hint;
 document.getElementById('tot').textContent = DATA.quiz.length;
 
 // ---------- normalisation + matching ----------
-function norm(s) {
-  return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/&/g, ' and ').replace(/[.'’,\-]/g, ' ')
-    .replace(/\bst\b/g, 'saint').replace(/\s+/g, ' ').trim()
-    .replace(/^the /, '');
-}
+// Pasted in at build time from src/match.js (the single source of the matching rules).
+__NORM__
 const items = DATA.quiz.map(q => ({
   ...q, keys: [q.name, ...q.aliases].map(norm), found: false, revealed: false, el: null, ring: null, lbl: null
 }));
@@ -254,7 +253,7 @@ const tip = document.getElementById('tip'); let tipT;
 function showTip(txt) { tip.textContent = txt; tip.classList.add('on'); clearTimeout(tipT); tipT = setTimeout(() => tip.classList.remove('on'), 2000); }
 function tapCountry(t) {
   const it = byId[t.getAttribute && t.getAttribute('data-id')];
-  if (it && (it.found || it.revealed)) showTip(it.name);
+  if (it && (it.found || it.revealed)) showTip(tipText(it));
 }
 
 // ---------- game state ----------
@@ -276,9 +275,9 @@ function markFound(it) {
   it.el.classList.add('found', 'flash'); setTimeout(() => it.el.classList.remove('flash'), 800);
   if (it.ring) it.ring.classList.add('found');
   addLabel(it);
-  const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = it.name;
+  const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tipText(it);
   listEl.prepend(chip);
-  showTip(it.name);
+  showTip(tipText(it));
   if (count === items.length) finish();
 }
 function finish(gaveUp) {
@@ -287,9 +286,9 @@ function finish(gaveUp) {
   if (gaveUp) {
     for (const it of items) if (!it.found) {
       it.revealed = true; it.el.classList.add('miss'); if (it.ring) it.ring.classList.add('miss'); addLabel(it);
-      const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = it.name; listEl.append(chip);
+      const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = tipText(it); listEl.append(chip);
     }
-    doneEl.textContent = `You got ${count} of ${items.length}. Missed countries are in red; tap any one to see its name.`;
+    doneEl.textContent = `You got ${count} of ${items.length}. Missed ${DATA.noun} are in red; tap any one to see ${DATA.mode === 'capitals' ? 'the answer' : 'its name'}.`;
   } else {
     doneEl.textContent = `All ${items.length} found in ${fmt(secs)}.`;
   }
@@ -325,7 +324,7 @@ function check(final) {
   }
   inp.value = '';
   if (hit.found) { // already have it: pulse it
-    hit.el.classList.add('flash'); setTimeout(() => hit.el.classList.remove('flash'), 800); showTip(hit.name + ' (already found)');
+    hit.el.classList.add('flash'); setTimeout(() => hit.el.classList.remove('flash'), 800); showTip(tipText(hit) + ' (already found)');
     return;
   }
   start(); markFound(hit);
