@@ -95,7 +95,51 @@ not an official ISO code but is the one flag-icons uses. The images come from th
 SVGs). The build checks that every code has a file, then copies exactly those 197
 files and the package's LICENSE into `docs/flags/`. US states have `flag: null`.
 
+## Currencies
+
+Every country has three fields, filled from two tables in `countries.js`
+(`CURRENCY_CODE` by country `id`, then `CURRENCIES` by ISO 4217 code), so countries
+that share a currency always share identical text:
+
+- `currency`: full English name as commonly written ('Hungarian forint', 'Euro').
+- `currencyUnit`: short unit name without the country adjective, Title Case,
+  for quiz prompts ('Forint', 'Dollar', 'CFA franc'). Several codes share a unit
+  (all the dollars), so a quiz must group or ask by `currencyCode`, not by unit.
+- `currencyCode`: ISO 4217 code.
+
+The rule is the official currency in everyday use as of 2026. 143 distinct codes
+cover 197 countries. Tricky cases:
+
+| Case | Decision |
+|---|---|
+| Eurozone, 21 members | Austria, Belgium, Bulgaria (joined 1 Jan 2026), Croatia, Cyprus, Estonia, Finland, France, Germany, Greece, Ireland, Italy, Latvia, Lithuania, Luxembourg, Malta, Netherlands, Portugal, Slovakia, Slovenia, Spain |
+| Euro without membership | Andorra, Monaco, San Marino, Vatican City, Montenegro, Kosovo (27 countries in all) |
+| Liechtenstein | Swiss franc (CHF), shared with Switzerland |
+| US dollar users | Ecuador, El Salvador, Timor-Leste, Palau, Marshall Islands, Micronesia (plus the United States) |
+| Australian dollar users | Kiribati, Nauru, Tuvalu (plus Australia) |
+| Panama | Balboa (PAB), the official currency, though the US dollar circulates as banknotes |
+| Zimbabwe | Zimbabwe Gold, unit 'ZiG', code ZWG |
+| Sierra Leone | Leone, code SLE (the redenominated leone, not the old SLL) |
+| Venezuela | Bolívar, code VES |
+| Palestine | Israeli new shekel (ILS), shared with Israel |
+| West African CFA franc (XOF) | Benin, Burkina Faso, Cote d'Ivoire, Guinea-Bissau, Mali, Niger, Senegal, Togo |
+| Central African CFA franc (XAF) | Cameroon, Central African Republic, Chad, Republic of the Congo, Equatorial Guinea, Gabon |
+| CFA units | Both CFA francs use unit 'CFA franc'; the two codes are not interchangeable |
+| East Caribbean dollar (XCD) | Antigua and Barbuda, Dominica, Grenada, Saint Kitts and Nevis, Saint Lucia, Saint Vincent and the Grenadines |
+| Own-name dollars | Brunei dollar (BND) and Singapore dollar (SGD) are separate, interchangeable-at-par currencies; Namibian dollar (NAD) is separate from the rand; Taiwan is New Taiwan dollar (TWD) |
+| Lesotho, Eswatini | Loti (LSL) and Lilangeni (SZL), both pegged to the rand |
+| Bhutan | Ngultrum (BTN) |
+| Cuba | Cuban peso (CUP) |
+| North Korea | North Korean won (KPW) |
+| China | Chinese yuan, unit 'Yuan' (the official name is renminbi) |
+| Peru | Sol (PEN), unit 'Sol' |
+| Bosnia and Herzegovina | Convertible mark (BAM) |
+| Mauritania | Ouguiya (MRU, the new ouguiya) |
+
+Native letters are kept where English commonly uses them (Colón, Córdoba, Guaraní,
+Bolívar, Króna, Złoty, Tögrög, Đồng, Tālā, Paʻanga).
+
 ## Empty slots for later
 
-Every entry has `currency: null`. Fill it in the data file when building a
-currency quiz; the quiz pages ignore fields they don't use.
+Nothing is reserved at the moment; add new facts as new fields in `countries.js`.
+The quiz pages ignore fields they don't use.
