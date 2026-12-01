@@ -71,6 +71,69 @@ async function testTheme(context, file, fails) {
   await page.close();
 }
 
+// Results card + saved best scores. Uses a fresh browser context so localStorage starts empty.
+async function testResults(browser, file, fails) {
+  const context = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+  const page = await context.newPage();
+  const errors = [], mine = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    const loc = m.location().url || '';
+    if (FONT_HOST.test(loc) || (/Failed to load resource/.test(m.text()) && !loc.startsWith('file:'))) return;
+    errors.push('console: ' + m.text());
+  });
+  await page.goto('file://' + path.join(DOCS, file));
+  const slug = file.replace(/\.html$/, '');
+  const dlg = page.locator('[role=dialog]');
+  const data = await page.evaluate(() => DATA);
+  const total = data.quiz.length, place = data.mode === 'place';
+  if (await dlg.isVisible()) mine.push('results dialog visible before the quiz ended');
+  // Finish with a perfect run (fast: calls the page's own functions instead of typing).
+  await page.evaluate(place
+    ? () => { start(); for (let i = 0, id; i < items.length && (id = current() && current().id); i++) guess(id); }
+    : () => { start(); items.forEach(markFound); });
+  if (!(await dlg.isVisible())) mine.push('results dialog not visible after a 100% run');
+  const txt = (await dlg.textContent()) || '';
+  if (!txt.includes(`${total} / ${total}`) || !txt.includes('Perfect')) mine.push(`dialog text lacks score/headline: "${txt.slice(0, 80)}"`);
+  if (!/New best/.test(txt)) mine.push('first perfect run should say New best');
+  const done = (await page.locator('#done').textContent()) || '';
+  if (!(place ? /^All \d+ placed/ : new RegExp(`^All ${total} found`)).test(done)) mine.push(`#done text changed: "${done}"`);
+  const rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
+  if (!rec || rec.best !== total || rec.total !== total || typeof rec.bestTime !== 'number' || rec.plays !== 1 || !rec.last) mine.push('bad saved best: ' + JSON.stringify(rec));
+  if (!(await page.evaluate(() => document.activeElement.id === 'res-again'))) mine.push('focus did not move to Play again');
+  await page.keyboard.press('Escape');
+  if (await dlg.isVisible()) mine.push('Escape did not close the dialog');
+  if (!(await page.evaluate(() => document.activeElement.id === 'give'))) mine.push('focus did not return to the give button');
+  if ((await page.locator('#give').textContent()) !== 'Results') mine.push('#give should read Results after the quiz ends');
+  await page.click('#give');
+  if (!(await dlg.isVisible())) mine.push('Results button did not reopen the dialog');
+  await page.click('#res-again');
+  if (await dlg.isVisible()) mine.push('Play again did not hide the dialog');
+  if (Number(await page.locator('#n').textContent()) !== 0) mine.push('score not 0 after Play again');
+  if ((await page.locator('#give').textContent()) === 'Results') mine.push('#give label not restored on reset');
+  if (!place) {
+    // Give up after one answer: dialog, Missed list, Close, Results.
+    await page.evaluate(() => { start(); markFound(items[0]); });
+    await page.click('#give');
+    if (!(await dlg.isVisible())) mine.push('give up did not show the dialog');
+    const missed = await page.locator('#res-miss-list li').count();
+    if (missed !== total - 1) mine.push(`missed list has ${missed}, expected ${total - 1}`);
+    if (!/Missed \(\d+\)/.test(await page.locator('#res-miss-h').textContent())) mine.push('missed heading missing');
+    const r2 = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug));
+    if (r2.best !== total || r2.plays !== 2) mine.push('worse run changed best or plays wrong: ' + JSON.stringify(r2));
+    await page.click('#res-close');
+    if (await dlg.isVisible()) mine.push('Close did not hide the dialog');
+    if ((await page.locator('#give').textContent()) !== 'Results') mine.push('#give should read Results after Close');
+    await page.click('#give');
+    if (!(await dlg.isVisible())) mine.push('Results did not reopen the dialog after Close');
+  }
+  for (const e of errors) mine.push(e);
+  fails.push(...mine.map(m => `${file} results: ${m}`));
+  console.log(`${mine.length ? 'FAIL' : 'PASS'}  results card + best score on ${file}`);
+  await context.close();
+}
+
 function kindOf(data) {
   if (data.mode === 'capitals') return data.noun === 'capitals' && data.title === 'United States' ? 'state capitals' : 'capitals';
   return data.noun === 'states' ? 'states' : 'countries';
@@ -199,9 +262,31 @@ async function testPlacePage(page, file, fails) {
     for (const p of pages) if (!links.includes(p)) fails.push(`index.html has no link to ${p}`);
     console.log(`index.html: ${links.length} links`);
     await page.close();
+
+    // Best scores: the home page reads courter:best:<slug> from localStorage.
+    const bp = await context.newPage();
+    const berrs = [];
+    bp.on('pageerror', e => berrs.push(e.message));
+    bp.on('console', m => { if (m.type() === 'error' && !FONT_HOST.test(m.location().url || '') && !/Failed to load resource/.test(m.text())) berrs.push(m.text()); });
+    await bp.addInitScript(() => {
+      localStorage.setItem('courter:best:africa', JSON.stringify({ best: 54, total: 54, bestTime: 372, plays: 1, last: '2026-01-01' }));
+      localStorage.setItem('courter:best:europe', JSON.stringify({ best: 20, total: 45, bestTime: null, plays: 2, last: '2026-01-01' }));
+      localStorage.setItem('courter:best:asia', '{not json');
+    });
+    await bp.goto('file://' + path.join(DOCS, 'index.html'));
+    const sub = async slug => (await bp.locator(`a[data-slug="${slug}"] .rs`).textContent()).trim();
+    if (!(await sub('africa')).includes('6:12')) fails.push(`index.html: africa should show 6:12, got "${await sub('africa')}"`);
+    if (!(await sub('europe')).includes('20/45')) fails.push(`index.html: europe should show 20/45, got "${await sub('europe')}"`);
+    if (/Best/.test(await sub('asia'))) fails.push('index.html: malformed best-score value was not ignored');
+    if (!/1 of \d+ quizzes completed/.test(await bp.locator('#summary').textContent())) fails.push('index.html: completed summary chip missing');
+    for (const e of berrs) fails.push('index.html: ' + e);
+    await bp.close();
   }
 
   for (const f of ['index.html', 'europe.html']) if (!filters.length && fs.existsSync(path.join(DOCS, f))) await testTheme(context, f, fails);
+
+  for (const f of ['africa.html', 'africa-place.html'])
+    if (fs.existsSync(path.join(DOCS, f)) && (!filters.length || filters.some(w => f.includes(w)))) await testResults(browser, f, fails);
 
   // Test several pages at once; each page waits a lot (prefix delays), so this saves time.
   const queue = files.slice();

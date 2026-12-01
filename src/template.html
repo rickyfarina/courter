@@ -69,6 +69,32 @@
   .done { margin-top: 10px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
     font-size: 15px; display: none; }
   .done.on { display: block; }
+  /* results card: bottom sheet on phones, centred card on wider screens */
+  .res { position: fixed; inset: 0; z-index: 50; display: none; align-items: flex-end; justify-content: center;
+    background: rgba(0,0,0,.55); }
+  .res.on { display: flex; animation: resfade var(--dur) var(--ease); }
+  .res.on .rescard { animation: resup var(--dur) var(--ease); }
+  @keyframes resfade { from { opacity: 0; } }
+  @keyframes resup { from { opacity: 0; transform: translateY(24px); } }
+  .rescard { width: 100%; max-width: 420px; max-height: 92vh; max-height: 92dvh; overflow-y: auto; background: var(--card);
+    border: 1px solid var(--line); border-radius: var(--r-lg) var(--r-lg) 0 0; padding: var(--sp-5) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 32px rgba(0,0,0,.35); }
+  @media (min-width: 560px) { .res { align-items: center; } .rescard { border-radius: var(--r-lg); padding-bottom: var(--sp-5); } }
+  .rescard h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.01em; }
+  .res-sub { margin: 0 0 var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
+  .tile { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-2); text-align: center; min-width: 0; }
+  .tile b { display: block; font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tile span { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-xs); }
+  .resbest { margin: var(--sp-3) 0 0; min-height: 20px; text-align: center; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .resbest.new { color: var(--accent); font-weight: 700; }
+  .resmiss { margin-top: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+  .resmiss summary { padding: var(--sp-3); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+  .resmiss ul { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-3); max-height: 26vh; overflow-y: auto; font-size: var(--fs-sm); color: var(--miss); }
+  .resmiss li { padding: 3px 0; }
+  .resbtns { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-4); }
+  .resbtns button { min-height: 44px; width: 100%; }
+  @media (min-width: 560px) { .resbtns { flex-direction: row; } }
 </style>
 </head>
 <body>
@@ -105,6 +131,24 @@
   <div class="hint" id="hint"></div>
   <div class="done" id="done"></div>
   <div class="list" id="list"></div>
+</div>
+<div class="res" id="res">
+  <div class="rescard" role="dialog" aria-modal="true" aria-labelledby="res-h">
+    <h2 id="res-h"></h2>
+    <p class="res-sub" id="res-sub"></p>
+    <div class="tiles">
+      <div class="tile"><b id="res-score"></b><span>Score</span></div>
+      <div class="tile"><b id="res-time"></b><span>Time</span></div>
+      <div class="tile"><b id="res-pct"></b><span>Accuracy</span></div>
+    </div>
+    <p class="resbest" id="res-best"></p>
+    <details class="resmiss" id="res-miss" open><summary id="res-miss-h"></summary><ul id="res-miss-list"></ul></details>
+    <div class="resbtns">
+      <button class="primary" id="res-again">Play again</button>
+      <button id="res-share">Share</button>
+      <button id="res-close">Close</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -288,7 +332,7 @@ function markFound(it) {
   if (!PLACE && count === items.length) finish();
 }
 function finish(gaveUp) {
-  over = true; stop(); inp.disabled = true;
+  over = true; stop(); inp.disabled = true; inp.blur();
   const secs = Math.floor((Date.now() - t0) / 1000);
   if (gaveUp) {
     for (const it of items) if (!it.found && !it.revealed) {
@@ -302,10 +346,94 @@ function finish(gaveUp) {
     doneEl.textContent = `All ${items.length} ${PLACE ? 'placed' : 'found'} in ${fmt(secs)}.`;
   }
   doneEl.classList.add('on');
+  document.getElementById('give').textContent = 'Results';
+  showResults(count, secs, saveBest(count, secs));
 }
+
+// ---------- best scores (shared with the home page) ----------
+// Stored per page as localStorage "courter:best:<slug>" = { best, total, bestTime, plays, last }.
+// The home page reads these, so keep the names and meaning exactly as they are.
+const SLUG = location.pathname.split('/').pop().replace(/\.html$/, '') || 'index';
+const BEST_KEY = 'courter:best:' + SLUG;
+function readBest() {
+  try { const b = JSON.parse(localStorage.getItem(BEST_KEY)); return b && typeof b === 'object' ? b : null; } catch (e) { return null; }
+}
+// Records a finished run; returns { isNew, rec } where rec is what was saved.
+function saveBest(n, secs) {
+  const total = items.length, old = readBest();
+  const oldBest = old && Number.isFinite(old.best) ? old.best : 0;
+  const oldTime = old && Number.isFinite(old.bestTime) ? old.bestTime : null;
+  const perfect = n === total;
+  const isNew = n > oldBest || (perfect && (oldTime === null || secs < oldTime));
+  const rec = {
+    best: Math.max(oldBest, n), total,
+    bestTime: perfect ? (oldTime === null ? secs : Math.min(oldTime, secs)) : oldTime,
+    plays: (old && Number.isFinite(old.plays) ? old.plays : 0) + 1, last: new Date().toISOString()
+  };
+  try { localStorage.setItem(BEST_KEY, JSON.stringify(rec)); } catch (e) {}
+  return { isNew, rec };
+}
+
+// ---------- results card ----------
+const resEl = document.getElementById('res'), giveBtn = document.getElementById('give');
+const shareBtn = document.getElementById('res-share'), againBtn = document.getElementById('res-again');
+let lastRes = null, shareTimer = null;
+function showResults(n, secs, saved) {
+  const total = items.length, perfect = n === total;
+  lastRes = { n, secs };
+  document.getElementById('res-h').textContent = perfect ? 'Perfect!' : 'Quiz over';
+  document.getElementById('res-sub').textContent = DATA.heading;
+  document.getElementById('res-score').textContent = n + ' / ' + total;
+  document.getElementById('res-time').textContent = fmt(secs);
+  document.getElementById('res-pct').textContent = Math.round(n / total * 100) + '%';
+  const bestEl = document.getElementById('res-best'), r = saved.rec;
+  bestEl.classList.toggle('new', saved.isNew);
+  if (saved.isNew) bestEl.textContent = 'New best!';
+  else if (r.best > 0) bestEl.textContent = 'Best: ' + r.best + ' / ' + total + (r.bestTime != null ? ' in ' + fmt(r.bestTime) : '');
+  else bestEl.textContent = '';
+  const missed = items.filter(it => !it.found), ul = document.getElementById('res-miss-list');
+  ul.innerHTML = '';
+  for (const it of missed) { const li = document.createElement('li'); li.textContent = tipText(it); ul.append(li); }
+  document.getElementById('res-miss-h').textContent = 'Missed (' + missed.length + ')';
+  document.getElementById('res-miss').style.display = missed.length ? '' : 'none';
+  shareBtn.textContent = 'Share';
+  openResults();
+}
+function openResults() { resEl.classList.add('on'); againBtn.focus(); }
+function closeResults() { if (!resEl.classList.contains('on')) return; resEl.classList.remove('on'); giveBtn.focus(); }
+function shareText() {
+  return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + items.length + ' in ' + fmt(lastRes.secs) + '\n' +
+    (/^https?:/.test(location.href) ? location.href + '\n' : '');
+}
+function copyText(text) {
+  const fallback = () => {
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.append(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove();
+  };
+  try { navigator.clipboard.writeText(text).catch(fallback); } catch (e) { fallback(); }
+}
+shareBtn.onclick = () => {
+  if (!lastRes) return;
+  copyText(shareText()); shareBtn.textContent = 'Copied';
+  clearTimeout(shareTimer); shareTimer = setTimeout(() => { shareBtn.textContent = 'Share'; }, 1500);
+};
+againBtn.onclick = () => reset();
+document.getElementById('res-close').onclick = closeResults;
+resEl.addEventListener('click', e => { if (e.target === resEl) closeResults(); });
+document.addEventListener('keydown', e => {
+  if (!resEl.classList.contains('on')) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeResults(); }
+  else if (e.key === 'Tab') { // keep focus inside the card
+    const b = [...resEl.querySelectorAll('summary, button')].filter(x => x.offsetParent), i = b.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); b[b.length - 1].focus(); }
+    else if (!e.shiftKey && i === b.length - 1) { e.preventDefault(); b[0].focus(); }
+  }
+});
 function reset() {
   stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
   nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on');
+  resEl.classList.remove('on'); giveBtn.textContent = PLACE ? 'Skip' : 'Give up'; clearTimeout(shareTimer);
   inp.disabled = false; inp.value = '';
   for (const it of items) {
     it.found = it.revealed = false; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
@@ -316,7 +444,7 @@ function reset() {
   if (PLACE) placeReset(); else inp.focus();
 }
 document.getElementById('reset').onclick = reset;
-document.getElementById('give').onclick = () => { if (!over) { start(); finish(true); } };
+document.getElementById('give').onclick = () => { if (over) openResults(); else { start(); finish(true); } };
 
 // ---------- typing ----------
 let pend = null;
@@ -417,6 +545,7 @@ document.getElementById('give').textContent = PLACE ? 'Skip' : 'Give up';
 if (PLACE) {
   // In this mode the first button skips the current place (it is shown in red) instead of ending the game.
   document.getElementById('give').onclick = () => {
+    if (over) return openResults();
     const t = current(); if (!t) return; start(); tries = MAX_TRIES - 1; guess(null, [-1e6, -1e6]);
   };
   placeReset();
