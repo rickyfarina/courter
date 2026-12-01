@@ -19,6 +19,9 @@ const { norm } = require('./match');
 
 const OUT = path.join(__dirname, '..', 'docs');
 const TEMPLATE = fs.readFileSync(path.join(__dirname, 'template.html'), 'utf8');
+const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8').trim();
+const THEME = { __THEME_HEAD__: read('theme-head.js'), __THEME_JS__: read('theme.js'), __THEME_BTN__: read('theme-btn.html') };
+const withTheme = html => html.replace(/__THEME_(?:HEAD|JS|BTN)__/g, k => THEME[k]);
 const COUNTRY_REGIONS = ['western', 'africa', 'europe', 'asia', 'oceania'];
 
 function readJson(pkgPath) { return JSON.parse(fs.readFileSync(require.resolve(pkgPath))); }
@@ -178,7 +181,7 @@ function buildPage(key, geo, entries, mode) {
     tinyArea: R.tinyArea || 0, noLabel: R.noLabel || [], tinyDim: R.tinyDim || 22, maxZoom: R.maxZoom || 14,
     dynLabels: !!R.dynLabels, atolls: R.atolls || [], context: geo.context, quiz,
   };
-  const html = TEMPLATE
+  const html = withTheme(TEMPLATE)
     .replace('__TITLE__', () => meta.title)
     .replace('__NORM__', () => norm.toString())
     .replace('__DATA__', () => JSON.stringify(data));
@@ -200,7 +203,7 @@ function buildIndex(pages) {
   const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states' })[p.mode] : REGIONS[p.key].title;
   const order = ['world', ...COUNTRY_REGIONS];
   const group = (mode, keys) => keys.map(k => pages.find(p => p.key === k && p.mode === mode)).filter(Boolean).map(p => link({ ...p, label: label(p) })).join('\n      ');
-  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
+  const html = withTheme(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'))
     .replace('__COUNTRIES__', () => group('names', order))
     .replace('__CAPITALS__', () => group('capitals', order))
     .replace('__US__', () => group('names', ['us']) + '\n      ' + group('capitals', ['us']))
@@ -211,6 +214,7 @@ function buildIndex(pages) {
 
 // ---------- run ----------
 fs.mkdirSync(OUT, { recursive: true });
+fs.copyFileSync(path.join(__dirname, 'styles', 'courter.css'), path.join(OUT, 'courter.css'));
 fs.writeFileSync(path.join(OUT, '.nojekyll'), ''); // tells GitHub Pages to serve files as-is
 const only = process.argv[2];
 const keys = only ? [only] : ['world', ...COUNTRY_REGIONS, 'us'];

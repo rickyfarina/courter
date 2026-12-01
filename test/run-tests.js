@@ -36,6 +36,41 @@ const AMBIGUOUS = [
   ['western.html', 'Dominica', 'Dominican Republic'],
 ];
 
+// The web font is the only allowed network request; it may be blocked in test environments.
+const FONT_HOST = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
+
+// Theme toggle: data-theme is set on load, #theme flips it, the choice survives a reload, no console errors.
+async function testTheme(context, file, fails) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    const loc = m.location().url || '';
+    if (FONT_HOST.test(loc)) return; // blocked web font
+    if (/Failed to load resource/.test(m.text()) && !loc.startsWith('file:')) return;
+    errors.push('console: ' + m.text());
+  });
+  const url = 'file://' + path.join(DOCS, file);
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  await page.goto(url);
+  const t0 = await theme();
+  if (t0 !== 'light' && t0 !== 'dark') fails.push(`${file}: data-theme not set on load ("${t0}")`);
+  await page.click('#theme');
+  const t1 = await theme();
+  if (t1 === t0 || (t1 !== 'light' && t1 !== 'dark')) fails.push(`${file}: #theme did not flip the theme (${t0} -> ${t1})`);
+  const label = await page.getAttribute('#theme', 'aria-label');
+  if (!/Switch to (light|dark) theme/.test(label) || label.includes(t1)) fails.push(`${file}: bad #theme aria-label "${label}" for ${t1}`);
+  const box = await page.locator('#theme').boundingBox();
+  if (box.width < 44 || box.height < 44) fails.push(`${file}: #theme is ${box.width}x${box.height}, under 44px`);
+  await page.reload();
+  const t2 = await theme();
+  if (t2 !== t1) fails.push(`${file}: theme did not persist across reload (${t1} -> ${t2})`);
+  for (const e of errors) fails.push(`${file}: ${e}`);
+  console.log(`${errors.length ? 'FAIL' : 'PASS'}  theme toggle on ${file}`);
+  await page.close();
+}
+
 function kindOf(data) {
   if (data.mode === 'capitals') return data.noun === 'capitals' && data.title === 'United States' ? 'state capitals' : 'capitals';
   return data.noun === 'states' ? 'states' : 'countries';
@@ -166,6 +201,8 @@ async function testPlacePage(page, file, fails) {
     await page.close();
   }
 
+  for (const f of ['index.html', 'europe.html']) if (!filters.length && fs.existsSync(path.join(DOCS, f))) await testTheme(context, f, fails);
+
   // Test several pages at once; each page waits a lot (prefix delays), so this saves time.
   const queue = files.slice();
   const worker = async () => { for (let file; (file = queue.shift());) await testFile(file); };
@@ -173,7 +210,7 @@ async function testPlacePage(page, file, fails) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    page.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:')) errors.push('network request to ' + r.url()); });
+    page.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:') && !FONT_HOST.test(r.url())) errors.push('network request to ' + r.url()); });
     await page.goto('file://' + path.join(DOCS, file));
     const t0 = Date.now(), mine = [];
     let summary;
