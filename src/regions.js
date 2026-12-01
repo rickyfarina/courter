@@ -55,7 +55,7 @@ const REGIONS = {
   },
   us: {
     title: 'United States', tapHint: 'zoom in on New England', note: 'Alaska and Hawaii are shown as insets. Dotted rings mark the smallest states.',
-    proj: 'albersusa', tinyArea: 250, maxZoom: 14,
+    proj: 'albersusa', tinyArea: 700, maxZoom: 14, dynLabels: true,
   },
 };
 
