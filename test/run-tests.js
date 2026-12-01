@@ -17,6 +17,8 @@
 // The "currencies" pages (*-currency.html) show a currency unit as text and you type its country; only units used by one
 // country on the map are asked (see testCurrencyPage). The "pick the currency" pages (*-currpick.html) are played like
 // pick the flag, with four text buttons (see testCurrpickPage).
+// The "size compare" pages (world-size-area.html, world-size-pop.html) are played by tapping the bigger / more populous country of
+// 15 pairs (see testSizePage); the area and population data behind them are checked by testSizeData.
 // The "hot and cold" page (world-hotcold.html) gets its own check too: every other country is typed as a guess
 // (counted, sorted by distance, band colour), then the hidden country wins; Reset and Give up are checked after.
 const fs = require('fs');
@@ -1079,6 +1081,202 @@ async function testCurrpickPage(page, file, fails) {
   return `${played} currencies picked to ${fin}/${total}`;
 }
 
+// Area and population data (src/data/countries.js): every country has both, plus a few well-known anchors.
+function testSizeData(fails) {
+  const C = require('../src/data/countries'), f = m => fails.push('size data: ' + m);
+  const by = n => C.find(c => c.name === n);
+  if (C.length !== 197) f(`${C.length} countries`);
+  for (const c of C) {
+    if (!(c.area > 0) || !(c.pop > 0)) f(`${c.name} has area ${c.area}, pop ${c.pop}`);
+    if (!Number.isInteger(c.pop)) f(`${c.name} population is not an integer`);
+  }
+  const top = (k, d) => [...C].sort((a, b) => d * (b[k] - a[k]))[0].name;
+  if (top('area', 1) !== 'Russia') f(`largest area is ${top('area', 1)}`);
+  if (top('area', -1) !== 'Vatican City') f(`smallest area is ${top('area', -1)}`);
+  if (top('pop', -1) !== 'Vatican City') f(`smallest population is ${top('pop', -1)}`);
+  if (top('pop', 1) !== 'India') f(`largest population is ${top('pop', 1)}`);
+  const anchors = { Russia: 17098246, Canada: 9984670, China: 9596961, 'United States': 9833517, 'Vatican City': 0.49, Monaco: 2.02, Nauru: 21, Tuvalu: 26,
+    Denmark: 42933, Netherlands: 41850, France: 643801, Morocco: 446550, Ukraine: 603550, Serbia: 77474, Sudan: 1861484, 'South Sudan': 619745 };
+  for (const [n, a] of Object.entries(anchors)) if (by(n).area !== a) f(`${n} area is ${by(n).area}, expected ${a}`);
+  if (by('India').pop < 1.4e9 || by('China').pop < 1.4e9 || by('India').pop <= by('China').pop) f('India / China population order');
+  if (by('United States').pop < 3.4e8 || by('Vatican City').pop !== 496) f('United States / Vatican population anchors');
+  for (const k of ['area', 'pop']) if (new Set(C.map(c => c[k])).size !== C.length) f(`two countries share a ${k}`);
+  const total = C.reduce((a, c) => a + c.pop, 0);
+  if (total < 7.9e9 || total > 8.3e9) f(`populations add up to ${total}`);
+  return `${C.length} countries, area and population anchors ok`;
+}
+
+// "Size compare" pages: 15 pairs a round, tap the bigger / more populous country.
+async function testSizePage(page, file, fails) {
+  const data = await page.evaluate(() => DATA), area = data.mode === 'sizearea', M = area ? 'area' : 'pop';
+  const q = id => data.quiz.find(x => x.id === id), dlg = page.locator('[role=dialog]');
+  const ratio = (a, b) => Math.max(q(a)[M], q(b)[M]) / Math.min(q(a)[M], q(b)[M]);
+  const slug = file.replace(/\.html$/, ''), RU = '643', CA = '124', IN = '356', CN = '156';
+  const score = async () => Number(await page.locator('#n').textContent());
+  const status = async () => ((await page.locator('#hot').textContent()) || '').trim();
+  const pairs = () => page.evaluate(() => sizePairs.map(p => [p.a.id, p.b.id]));
+  const pos = () => page.evaluate(() => sizePos);
+  const names = () => page.$$eval('#opts button', bs => bs.map(b => b.getAttribute('aria-label')));
+  const vals = () => page.$$eval('#opts button .val', vs => vs.map(v => v.textContent));
+  const cls = () => page.$$eval('#opts button', bs => bs.map(b => b.className));
+  const mapCls = id => page.evaluate(id => byId[id].el.getAttribute('class'), id);
+  const bigOf = ([a, b]) => q(a)[M] > q(b)[M] ? a : b;
+  const waitPos = async n => { try { await page.waitForFunction(n => sizePos >= n || over, n, { timeout: 4000 }); return true; } catch (e) { return false; } };
+  const f = m => fails.push(`${file}: ${m}`);
+  const verbs = area ? 'bigger' : 'more people';
+
+  // data on the page: only these pages carry area / pop; each entry has a flag
+  if (data.quiz.length !== 197 || data.quiz.some(x => !(x.area > 0) || !(x.pop > 0) || !x.flag)) f('quiz entries lack area / pop / flag');
+  if (data.heading !== (area ? 'World — Bigger by Area' : 'World — More People')) f(`heading is "${data.heading}"`);
+
+  // (a) the round: 15 pairs, ratio in [1.15, 8], no country twice, about half from the same continent; checked on 300 fresh rounds too
+  const checkRound = (ps, label) => {
+    if (ps.length !== 15) return f(`${label}: ${ps.length} pairs`);
+    const ids = ps.flat();
+    if (new Set(ids).size !== 30) f(`${label}: a country appears twice`);
+    for (const [a, b] of ps) { const r = ratio(a, b); if (!(r >= 1.15 && r <= 8)) f(`${label}: ${q(a).name} vs ${q(b).name} ratio ${r.toFixed(3)}`); if (a === b) f(`${label}: ${a} paired with itself`); }
+    const same = ps.filter(([a, b]) => q(a).reg === q(b).reg).length;
+    if (same < 6 || same > 9) f(`${label}: ${same} same-continent pairs`);
+  };
+  checkRound(await pairs(), 'first round');
+  const many = await page.evaluate(() => Array.from({ length: 300 }, () => sizeRound().map(p => [p.a.id, p.b.id])));
+  many.forEach((r, i) => checkRound(r, `generated round ${i}`));
+  const sameTotal = many.reduce((a, r) => a + r.filter(([x, y]) => q(x).reg === q(y).reg).length, 0) / (300 * 15);
+  if (sameTotal < .4 || sameTotal > .6) f(`same-continent share is ${sameTotal.toFixed(2)}`);
+
+  // (b) layout, wording, accessibility
+  const first = (await pairs())[0];
+  const lay = await page.evaluate(() => ({
+    inp: getComputedStyle(inp).display, ask: document.getElementById('ask').innerText.replace(/\s+/g, ' ').trim(), live: document.querySelector('#hot').getAttribute('aria-live'),
+    sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, give: giveBtn.textContent, tot: document.getElementById('tot').textContent,
+    bs: [...document.querySelectorAll('#opts button')].map(b => { const r = b.getBoundingClientRect(), i = b.querySelector('img'), m = b.querySelector('.mk');
+      return { w: r.width, h: r.height, x: Math.round(r.x), y: Math.round(r.y), label: b.getAttribute('aria-label'), flag: i && i.getAttribute('src'), mk: getComputedStyle(m).backgroundColor }; }),
+    out: [...document.querySelectorAll('.c.pa, .c.pb')].map(e => getComputedStyle(e).stroke),
+    marked: document.querySelectorAll('.c.pa, .c.pb').length,
+  }));
+  if (lay.inp !== 'none') f('the text input is visible');
+  if (lay.ask !== (area ? 'Which is bigger?' : 'Which has more people?')) f(`prompt is "${lay.ask}"`);
+  if (lay.bs.length !== 2) f(`${lay.bs.length} choice buttons`);
+  lay.bs.forEach((b, i) => {
+    if (b.label !== q(first[i]).name) f(`button ${i + 1} aria-label is "${b.label}"`);
+    if (b.flag !== q(first[i]).flag) f(`button ${i + 1} shows the wrong flag`);
+    if (b.h < 56) f(`button ${i + 1} is ${b.h}px tall`);
+    if (b.w < 300) f(`button ${i + 1} is only ${b.w}px wide`);
+  });
+  if (lay.bs.length === 2 && lay.bs[0].mk === lay.bs[1].mk) f('the two colour markers are the same colour');
+  if (lay.marked !== 2 || lay.out[0] === lay.out[1]) f(`map outlines: ${lay.marked} marked, ${lay.out.join(' / ')}`);
+  if (lay.bs.length === 2 && (lay.out[0] !== lay.bs[0].mk || lay.out[1] !== lay.bs[1].mk)) f(`map outlines ${lay.out.join(' / ')} do not match the button markers ${lay.bs.map(b => b.mk).join(' / ')}`);
+  if (lay.live !== 'polite') f('#hot is not aria-live polite');
+  if (lay.sw > lay.cw) f(`horizontal scroll: page is ${lay.sw}px in a ${lay.cw}px window`);
+  if (lay.give !== 'Skip' || lay.tot !== '15') f(`Skip label "${lay.give}", total "${lay.tot}"`);
+  for (const id of ['give', 'quit', 'reset']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) f(`#${id} is under 44px tall`); }
+  const map = await page.locator('#svg').boundingBox(), vh = page.viewportSize().height;
+  if (!map || map.y + Math.min(map.height, 200) > vh) f(`map is pushed off screen (top ${map && map.y})`);
+  if (await page.evaluate(() => started)) f('the timer was running before the first answer');
+  if ((await status()) !== 'Pair 1 of 15') f(`first status is "${await status()}"`);
+
+  // (c) value formatting
+  const fm = await page.evaluate(() => ({ a: [0.49, 2.02, 21, 9.96, 10, 17098246, 9984670].map(fmtArea), p: [1450935791, 1e9, 38800000, 1e6, 496000, 11300, 9646, 496, 9999].map(fmtPop) }));
+  const wantA = ['0.5 km²', '2.0 km²', '21 km²', '10.0 km²', '10 km²', '17,098,246 km²', '9,984,670 km²'];
+  const wantP = ['1.45 billion', '1.00 billion', '38.8 million', '1.0 million', '496 thousand', '11 thousand', '9,646', '496', '9,999'];
+  if (JSON.stringify(fm.a) !== JSON.stringify(wantA)) f(`fmtArea gives ${fm.a.join(' | ')}`);
+  if (JSON.stringify(fm.p) !== JSON.stringify(wantP)) f(`fmtPop gives ${fm.p.join(' | ')}`);
+
+  // (d) forced pair, correct pick by tapping the right button
+  const [A, B] = area ? [RU, CA] : [IN, CN], right = A;   // Russia is bigger; India has more people in the 2024 data
+  await page.evaluate(([a, b]) => forcePair(a, b), [A, B]);
+  const nm = await names(), ri = nm.indexOf(q(right).name);
+  if (nm.length !== 2 || ri < 0 || nm.indexOf(q(B).name) < 0) f(`forced pair shows ${nm.join(', ')}`);
+  await page.click(`#opts button:nth-child(${ri + 1})`);
+  if (!(await page.evaluate(() => started))) f('the timer did not start at the first answer');
+  const cl = await cls(), v = await vals();
+  if (!/\bok\b/.test(cl[ri]) || /\bno\b/.test(cl[0] + cl[1])) f(`correct pick button states ${cl.join(' | ')}`);
+  if (await score() !== 1) f('a correct pick did not score');
+  const wantV = area ? ['17,098,246 km²', '9,984,670 km²'] : ['1.45 billion', '1.42 billion'];
+  if (v[ri] !== wantV[0] || v[1 - ri] !== wantV[1]) f(`reveal values are ${v.join(' | ')}, expected ${wantV.join(' / ')}`);
+  const wantMsg = area ? 'Russia is 1.7× bigger' : 'India has 1.0× more people';
+  if ((await status()) !== wantMsg || !(await page.evaluate(() => document.querySelector('#hot svg')))) f(`reveal line is "${await status()}", expected "${wantMsg}" with an icon`);
+  if (!/\bfound\b/.test(await mapCls(right)) || /\b(found|miss)\b/.test(await mapCls(B))) f(`map classes after a correct pick: ${await mapCls(right)} / ${await mapCls(B)}`);
+  await page.locator('#opts button').nth(1 - ri).click(); await page.keyboard.press('1');   // locked while the answer shows
+  if (await score() !== 1 || (await page.evaluate(() => sizeResults.length)) !== 1) f('input was not ignored while the answer showed');
+  const t0 = Date.now();
+  if (!(await waitPos(1)) || Date.now() - t0 > 2200) f(`next pair came after ${Date.now() - t0} ms`);
+  if ((await pos()) !== 1 || (await names()).length !== 2 || (await status()) !== 'Pair 2 of 15') f('the second pair did not come up');
+  if (await page.evaluate(() => document.querySelectorAll('.c.found, .c.miss').length)) f('the previous pair is still coloured');
+
+  // (e) keys 1 and 2, and a wrong pick through the hook: red + green, miss on the map, score stays
+  await page.evaluate(([a, b]) => forcePair(a, b), [A, B]);
+  const nm2 = await names(), want1 = nm2[0] === q(right).name;   // key 1 picks the first button
+  await page.keyboard.press('1');
+  const k1 = await cls();
+  if (want1 ? await score() !== 2 : await score() !== 1) f(`key 1 scored wrongly (score ${await score()})`);
+  if (!/\bno\b/.test(want1 ? '' : k1[0]) && !want1) f(`key 1 wrong pick states ${k1.join(' | ')}`);
+  if (!want1) {
+    if (!/\bok\b/.test(k1[1]) || !/\bmiss\b/.test(await mapCls(B)) || !/\bfound\b/.test(await mapCls(right))) f(`wrong pick map ${await mapCls(right)} / ${await mapCls(B)}`);
+    if (!(await status()).startsWith('Not quite.') || !(await status()).includes(wantMsg)) f(`wrong pick line "${await status()}"`);
+  }
+  await waitPos(2);
+  await page.evaluate(([a, b]) => forcePair(a, b), [A, B]);
+  const nm3 = await names(); await page.keyboard.press('2');
+  const k2 = await cls(), want2 = nm3[1] === q(right).name;
+  if (!/\bok\b/.test(k2[nm3.indexOf(q(right).name)]) || (!want2 && !/\bno\b/.test(k2[1]))) f(`key 2 states ${k2.join(' | ')}`);
+  await waitPos(3);
+
+  // (f) Skip: counts as wrong, reveals, moves on; Give up ends the round with everything left missed; Reset
+  await page.evaluate(() => reset());
+  if (await score() || (await pos()) !== 0 || await page.locator('#list .chip').count() || await page.evaluate(() => document.querySelectorAll('.c.found, .c.miss, .c.pa, .c.pb').length) !== 2) f('Reset did not start a clean round');
+  checkRound(await pairs(), 'round after Reset');
+  await page.click('#give');
+  if (await score() || !(await status()).startsWith('Skipped.') || !(await vals()).every(Boolean) || !(await cls()).some(c => /\bok\b/.test(c))) f(`Skip: score ${await score()}, line "${await status()}"`);
+  if (!(await waitPos(1))) f('no next pair after Skip');
+  await page.click('#quit');
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  const gu = await page.evaluate(() => ({ over, n: sizeMissed.length, res: sizeResults.length }));
+  if (!gu.over || gu.n !== 15 || gu.res !== 15 || !(await dlg.isVisible()) || (await page.locator('#res-miss-list li').count()) !== 15) f(`Give up: ${JSON.stringify(gu)}`);
+  if ((await page.locator('#res-score').textContent()) !== '0 / 15') f(`Give up score "${await page.locator('#res-score').textContent()}"`);
+  await page.keyboard.press('Escape');
+
+  // (g) a full round answered correctly by reading the data: 15/15, results card, best score saved
+  await page.evaluate(() => { try { localStorage.removeItem(BEST_KEY); } catch (e) {} reset(); });
+  for (let i = 0; i < 15; i++) {
+    const [a, b] = (await pairs())[i], big = bigOf([a, b]);
+    const idx = (await names()).indexOf(q(big).name);
+    if (idx < 0) { f(`pair ${i + 1} (${q(a).name} vs ${q(b).name}) shows ${(await names()).join(', ')}`); break; }
+    await page.click(`#opts button:nth-child(${idx + 1})`);
+    if (await score() !== i + 1) { f(`score after pair ${i + 1} is ${await score()}`); break; }
+    if (i < 14 && !(await waitPos(i + 1))) { f(`no next pair after pair ${i + 1}`); break; }
+  }
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (!(await dlg.isVisible()) || (await page.locator('#res-score').textContent()) !== '15 / 15' || (await page.locator('#res-h').textContent()) !== 'Perfect!') f('the 15/15 results card did not appear');
+  if (await page.locator('#res-miss').isVisible()) f('the missed list shows after a perfect round');
+  const best = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
+  if (!best || best.best !== 15 || best.total !== 15) f(`best score record is ${JSON.stringify(best)}`);
+  const share1 = await page.evaluate(() => shareText());
+  if (!share1.startsWith(`Courter Size compare (${area ? 'area' : 'population'}) 15/15\n${'🟩'.repeat(15)}\n`)) f(`share text is ${JSON.stringify(share1)}`);
+  await page.keyboard.press('Escape');
+
+  // (h) a round with one wrong pick: 14/15, the missed list names the pair and which was bigger, share text has one red square
+  await page.evaluate(() => reset());
+  const rd = await pairs(); let wrongIdx = 6;
+  for (let i = 0; i < 15; i++) {
+    const [a, b] = rd[i], big = bigOf([a, b]), pick = i === wrongIdx ? (big === a ? b : a) : big;
+    await page.click(`#opts button:nth-child(${(await names()).indexOf(q(pick).name) + 1})`);
+    if (i < 14 && !(await waitPos(i + 1))) { f(`no next pair after pair ${i + 1}`); break; }
+  }
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if ((await page.locator('#res-score').textContent()) !== '14 / 15' || (await page.locator('#res-h').textContent()) !== 'Quiz over') f(`one-wrong score "${await page.locator('#res-score').textContent()}"`);
+  const li = await page.$$eval('#res-miss-list li', ls => ls.map(l => l.textContent)), [wa, wb] = rd[wrongIdx];
+  if (li.length !== 1 || !li[0].startsWith(`${q(wa).name} vs ${q(wb).name}: ${q(bigOf(rd[wrongIdx])).name} ${area ? 'is bigger' : 'has more people'}`)) f(`missed list is ${JSON.stringify(li)}`);
+  if (!(await page.locator('#res-miss-h').textContent()).includes('(1)')) f('missed heading is not "(1)"');
+  const share2 = await page.evaluate(() => shareText()), row = share2.split('\n')[1] || '';
+  if (!share2.startsWith(`Courter Size compare (${area ? 'area' : 'population'}) 14/15\n`) || [...row].filter(c => c === '🟩').length !== 14 || [...row].filter(c => c === '🟥').length !== 1 || row.indexOf('🟥') !== wrongIdx * 2) f(`share text is ${JSON.stringify(share2)}`);
+  const best2 = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
+  if (!best2 || best2.best !== 15 || best2.plays < 2) f(`best score after a worse round is ${JSON.stringify(best2)}`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { try { localStorage.removeItem(BEST_KEY); } catch (e) {} });
+  return `15 pairs x 300 generated rounds ok, 15/15 and 14/15 rounds played`;
+}
+
 // Borders data (src/data/borders.js): symmetric, covers all 197 ids, and matches well-known facts.
 function testBordersData(fails) {
   const B = require('../src/data/borders'), C = require('../src/data/countries');
@@ -1264,10 +1462,11 @@ async function testBordersPage(page, file, fails) {
   const context = await browser.newContext({ ...devices['iPhone 14 Pro'] }); // mobile first
   const fails = [];
   let dailyRan = false;
+  if (!filters.length || filters.some(w => 'size'.includes(w) || w.includes('size'))) { const b = fails.length; const r = testSizeData(fails); console.log(`${fails.length > b ? 'FAIL' : 'PASS'}  area / population data   ${r}`); }
   if (!filters.length || filters.some(w => 'borders'.includes(w) || w.includes('borders'))) { const b = fails.length; const r = testBordersData(fails); console.log(`${fails.length > b ? 'FAIL' : 'PASS'}  src/data/borders.js     ${r}`); }
 
   // Home page: every link must point at a page that exists.
-  if (!filters.length) {
+  if (!filters.length || filters.some(w => 'index.html'.includes(w))) {
     const page = await context.newPage();
     await page.goto('file://' + path.join(DOCS, 'index.html'));
     const links = await page.$$eval('a', as => as.map(a => a.getAttribute('href')));
@@ -1275,6 +1474,11 @@ async function testBordersPage(page, file, fails) {
     const pages = fs.readdirSync(DOCS).filter(f => f.endsWith('.html') && f !== 'index.html');
     for (const p of pages) if (!links.includes(p)) fails.push(`index.html has no link to ${p}`);
     console.log(`index.html: ${links.length} links`);
+    for (const [slug, label] of [['world-size-area', 'By area'], ['world-size-pop', 'By population']]) {
+      const a = page.locator(`a[data-slug="${slug}"]`);
+      if (await a.count() !== 1 || (await a.locator('.rl').textContent()) !== label || (await a.locator('.rs').textContent()).trim() !== '15 pairs a round' || await a.getAttribute('data-total') !== '15') fails.push(`index.html: Size compare card for ${slug} is wrong`);
+    }
+    if ((await page.locator('#g10').textContent()) !== 'Size compare' || await page.locator('#g10').evaluate(h => h.closest('section').previousElementSibling.querySelector('h2').textContent) !== 'Borders') fails.push('index.html: Size compare card is not right after Borders');
     await page.close();
 
     // Best scores: the home page reads courter:best:<slug> from localStorage.
@@ -1286,11 +1490,13 @@ async function testBordersPage(page, file, fails) {
       localStorage.setItem('courter:best:africa', JSON.stringify({ best: 54, total: 54, bestTime: 372, plays: 1, last: '2026-01-01' }));
       localStorage.setItem('courter:best:europe', JSON.stringify({ best: 20, total: 45, bestTime: null, plays: 2, last: '2026-01-01' }));
       localStorage.setItem('courter:best:asia', '{not json');
+      localStorage.setItem('courter:best:world-size-area', JSON.stringify({ best: 11, total: 15, bestTime: null, plays: 3, last: '2026-01-01' }));
     });
     await bp.goto('file://' + path.join(DOCS, 'index.html'));
     const sub = async slug => (await bp.locator(`a[data-slug="${slug}"] .rs`).textContent()).trim();
     if (!(await sub('africa')).includes('6:12')) fails.push(`index.html: africa should show 6:12, got "${await sub('africa')}"`);
     if (!(await sub('europe')).includes('20/45')) fails.push(`index.html: europe should show 20/45, got "${await sub('europe')}"`);
+    if (!(await sub('world-size-area')).includes('11/15')) fails.push(`index.html: size compare should show 11/15, got "${await sub('world-size-area')}"`);
     if (/Best/.test(await sub('asia'))) fails.push('index.html: malformed best-score value was not ignored');
     if (!/1 of \d+ quizzes completed/.test(await bp.locator('#summary').textContent())) fails.push('index.html: completed summary chip missing');
     for (const e of berrs) fails.push('index.html: ' + e);
@@ -1323,7 +1529,7 @@ async function testBordersPage(page, file, fails) {
     let summary;
     try {
       const mode = await page.evaluate(() => DATA.mode);
-      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'sizearea' || mode === 'sizepop' ? await testSizePage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);

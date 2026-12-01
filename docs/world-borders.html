@@ -125,6 +125,28 @@
   .c.target { fill: color-mix(in srgb, var(--accent) 45%, var(--land)); stroke: var(--accent); stroke-width: calc(var(--sw, .6) * 4); }
   .c.atoll.target { stroke: var(--accent); stroke-width: var(--asw, 3); }
   .ring.target { stroke: var(--accent); stroke-dasharray: none; stroke-width: var(--rswf, 2); opacity: 1; }
+  /* size compare (body.fpick.size reuses the pick-the-flag layout): two stacked country buttons, each with a colour marker that matches its outline on the map */
+  .size .opts:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .size .opt { min-height: 56px; padding: var(--sp-2) var(--sp-3); justify-content: flex-start; gap: var(--sp-3); text-align: left; font-size: var(--fs-md); font-weight: 650; line-height: 1.2; }
+  .size .opt .mk { width: 14px; height: 14px; border-radius: 4px; flex: none; background: var(--mk); border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
+  .size .opt img { height: 30px; flex: none; }
+  .size .opt .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .size .opt .val { flex: none; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .size .opt.ok .val, .size .opt.no .val { color: var(--ink); }
+  .size .opt.pa { --mk: var(--pair-a); } .size .opt.pb { --mk: var(--pair-b); }
+  .size .ask b { display: none; }
+  .size .ask.fin b { display: block; }
+  .size .ask span { color: var(--ink); font-size: var(--fs-lg); font-weight: 650; }
+  .c.pa, .c.pb { stroke-width: calc(var(--sw, .6) * 4); }
+  .c.pa { --pc: var(--pair-a); } .c.pb { --pc: var(--pair-b); }
+  .c.pa, .c.pb { fill: color-mix(in srgb, var(--pc) 40%, var(--land)); stroke: var(--pc); }
+  .c.pa.found, .c.pb.found { fill: var(--found); }
+  .c.pa.miss, .c.pb.miss { fill: var(--miss); }
+  .c.atoll.pa, .c.atoll.pb { stroke: var(--pc); stroke-width: var(--asw, 3); }
+  .ring.pa, .ring.pb { stroke: var(--pair-a); stroke-dasharray: none; stroke-width: var(--rswf, 2); opacity: 1; }
+  .ring.pb { stroke: var(--pair-b); }
+  .ring.pa.found, .ring.pb.found { stroke: var(--found); }
+  .ring.pa.miss, .ring.pb.miss { stroke: var(--miss); }
   .hot { display: none; min-height: 20px; margin: var(--sp-2) 2px 0; font-size: var(--fs-sm); font-weight: 600; }
   .place .hot, .hotcold .hot, .flags .hot, .learn .hot, .curr .hot, .fpick .hot { display: block; }
   .hot .ico { display: inline-block; vertical-align: -.2em; margin-right: 4px; }
@@ -269,13 +291,16 @@ const TYPED = FLAGS || LEARN || CURR;   // the typed-answer-for-the-current-targ
 const CPICK = DATA.mode === 'currpick';   // "pick the currency": like pick the flag, but the four choices are currency names
 const FPICK = DATA.mode === 'flagpick' || CPICK;   // "pick the flag": the page names a country and outlines it on the map; you pick its flag (or currency) from 4
 if (FPICK) document.body.classList.add('fpick');
+const SIZE = DATA.mode === 'sizearea' || DATA.mode === 'sizepop';   // "size compare": 15 pairs of countries; pick the bigger (area) or more populous one (pick-the-flag skeleton: prompt line, buttons in #opts, Skip / Give up / Reset)
+const SIZE_METRIC = DATA.mode === 'sizepop' ? 'pop' : 'area';
+if (SIZE) document.body.classList.add('fpick', 'size');
 if (CPICK) document.body.classList.add('cpick');
 document.getElementById('title').textContent = DATA.heading;
 inp.placeholder = DATA.placeholder;
 // In the capitals quizzes the answer is the capital and `place` is its country or state.
 const tipText = it => it.place ? `${it.name} \u2014 ${it.place}` : it.name;
 document.getElementById('hint').textContent = DATA.hint;
-document.getElementById('tot').textContent = DATA.quiz.filter(q => q.ask !== false).length;
+document.getElementById('tot').textContent = SIZE ? 15 : DATA.quiz.filter(q => q.ask !== false).length;
 if (HOT) document.querySelector('.score').innerHTML = '<small>Guesses </small><span id="n">0</span>';
 
 // ---------- normalisation + matching ----------
@@ -327,7 +352,7 @@ function fitSize() {
   const cw = svg.clientWidth || 400, ih = window.innerHeight, iw = window.innerWidth;
   const natural = cw * H / W;
   let h = natural;
-  if (ih > iw && iw < 700) { const sm = HOT || TYPED || FPICK || BORD, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
+  if (ih > iw && iw < 700) { const sm = HOT || TYPED || FPICK || BORD || SIZE, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
   svg.style.height = Math.round(h) + 'px';
   aspect = (svg.clientHeight || h) / (svg.clientWidth || cw);
 }
@@ -433,7 +458,7 @@ function contView(reg) {
   const w = Math.max(MINW, Math.min(W, Math.max(bw, bh / aspect)));
   return clampXY((x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w * aspect / 2, w);
 }
-if (DATA.conts) {
+if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map frames each pair itself
   const row = document.getElementById('conts'); row.hidden = false;
   const btns = {};
   const press = reg => { for (const k in btns) btns[k].setAttribute('aria-pressed', k === reg ? 'true' : 'false'); };
@@ -499,6 +524,7 @@ function showTip(txt) { tip.textContent = txt; tip.classList.add('on'); clearTim
 function tapCountry(t, e) {
   const it = byId[t.getAttribute && t.getAttribute('data-id')];
   if (PLACE && !over) return guess(it ? it.id : null, e && toSvg(e.clientX, e.clientY));
+  if (SIZE) { if (it && it.slot) showTip(it.name); return; }   // the two outlined countries show their name
   if (HOT) { if (it && (it.found || it.revealed || it.gd != null)) showTip(hotTip(it)); return; }
   if (it && (it.found || it.revealed)) showTip(tipText(it));
 }
@@ -539,6 +565,7 @@ function markFound(it) {
 function finish(gaveUp) {
   if (HOT) return finishHot(gaveUp);
   if (BORD) return finishBord(gaveUp);
+  if (SIZE) return finishSize(gaveUp);
   over = true; stop(); inp.disabled = true; inp.blur();
   if (TYPED || FPICK) { askEl.classList.add('fin'); targetEl.textContent = 'All done'; quitBtn.hidden = true; }
   if (LEARN) highlight(null);
@@ -583,7 +610,7 @@ function readBest() {
 }
 // Records a finished run; returns { isNew, rec } where rec is what was saved.
 function saveBest(n, secs) {
-  const total = pool.length, old = readBest();
+  const total = SIZE ? SIZE_N : pool.length, old = readBest();
   const oldBest = old && Number.isFinite(old.best) ? old.best : 0;
   const oldTime = old && Number.isFinite(old.bestTime) ? old.bestTime : null;
   const perfect = n === total;
@@ -604,7 +631,7 @@ let againBtn = document.getElementById('res-again');
 let lastRes = null, shareTimer = null;
 let resT = 0;
 function showResults(n, secs, saved, delay) {
-  const total = BORD ? bordTotal : pool.length, perfect = n === total;
+  const total = BORD ? bordTotal : SIZE ? SIZE_N : pool.length, perfect = n === total;
   lastRes = { n, secs, total };
   document.getElementById('res-h').textContent = perfect ? 'Perfect!' : 'Quiz over';
   document.getElementById('res-sub').textContent = DATA.heading;
@@ -616,9 +643,9 @@ function showResults(n, secs, saved, delay) {
   if (saved.isNew) bestEl.textContent = 'New best!';
   else if (r.best > 0) bestEl.textContent = 'Best: ' + r.best + ' / ' + total + (r.bestTime != null ? ' in ' + fmt(r.bestTime) : '');
   else bestEl.textContent = '';
-  const missed = BORD ? bordMissed : pool.filter(it => !it.found), ul = document.getElementById('res-miss-list');
+  const missed = BORD ? bordMissed : SIZE ? sizeMissed : pool.filter(it => !it.found), ul = document.getElementById('res-miss-list');
   ul.innerHTML = '';
-  for (const it of missed) { const li = document.createElement('li'); li.textContent = BORD ? it.t.name + ': ' + it.names.join(', ') : tipText(it); ul.append(li); }
+  for (const it of missed) { const li = document.createElement('li'); li.textContent = BORD ? it.t.name + ': ' + it.names.join(', ') : SIZE ? sizeMissLine(it) : tipText(it); ul.append(li); }
   document.getElementById('res-miss-h').textContent = BORD ? 'Missed neighbours (' + missed.reduce((a, m) => a + m.names.length, 0) + ')' : 'Missed (' + missed.length + ')';
   document.getElementById('res-miss').style.display = missed.length ? '' : 'none';
   shareBtn.textContent = 'Share';
@@ -629,6 +656,7 @@ function openResults() { clearTimeout(resT); resEl.classList.add('on'); againBtn
 function closeResults() { if (!resEl.classList.contains('on')) return; resEl.classList.remove('on'); giveBtn.focus(); }
 function shareText() {
   if (lastRes.hot) return hotShareText();
+  if (SIZE) return `Courter Size compare (${SIZE_METRIC === 'pop' ? 'population' : 'area'}) ${lastRes.n}/${SIZE_N}\n${sizeResults.map(r => r ? '\uD83D\uDFE9' : '\uD83D\uDFE5').join('')}\n` + (/^https?:/.test(location.href) ? location.href + '\n' : '');
   return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + (lastRes.total || pool.length) + ' in ' + fmt(lastRes.secs) + '\n' +
     (/^https?:/.test(location.href) ? location.href + '\n' : '');
 }
@@ -661,7 +689,7 @@ function reset() {
   stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
   document.getElementById('res-miss').style.display = '';
   nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on');
-  clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE || TYPED || FPICK || BORD ? 'Skip' : 'Give up'; quitBtn.hidden = false; clearTimeout(pend); clearTimeout(shareTimer);
+  clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE || TYPED || FPICK || BORD || SIZE ? 'Skip' : 'Give up'; quitBtn.hidden = false; clearTimeout(pend); clearTimeout(shareTimer);
   inp.disabled = false; inp.value = '';
   for (const it of items) {
     it.found = it.revealed = false; it.gd = null; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
@@ -669,7 +697,7 @@ function reset() {
     if (it.lbl) { it.lbl.remove(); it.lbl = null; }
   }
   document.getElementById('zfit').click();
-  if (PLACE || TYPED || FPICK) placeReset(); else if (BORD) bordReset(); else if (HOT) hotReset();
+  if (PLACE || TYPED || FPICK) placeReset(); else if (BORD) bordReset(); else if (SIZE) sizeReset(); else if (HOT) hotReset();
   if (!PLACE && !FPICK) inp.focus();
 }
 document.getElementById('reset').onclick = reset;
@@ -863,7 +891,7 @@ function next() {
   pos++; tries = 0; lastKm = null;
   if (pos >= order.length) { finish(); targetEl.textContent = 'Done'; } else showTarget();
 }
-document.getElementById('give').textContent = PLACE || TYPED || FPICK || BORD ? 'Skip' : 'Give up';
+document.getElementById('give').textContent = PLACE || TYPED || FPICK || BORD || SIZE ? 'Skip' : 'Give up';
 if (PLACE) {
   // In this mode the first button skips the current place (it is shown in red) instead of ending the game.
   document.getElementById('give').onclick = () => {
@@ -900,6 +928,137 @@ if (PLACE) {
     pick(+e.key - 1);
   });
   placeReset();
+}
+
+// ---------- "size compare" mode ----------
+// A round is 15 pairs of countries. Each pair: two different countries whose bigger/smaller ratio of the active metric
+// (area or population) is between 1.15 and 8, no country twice in a round, and about half the pairs from the same continent
+// (`reg`, world page). The two countries are outlined on the map in --pair-a / --pair-b, matching the marker on their buttons;
+// tap a button (or press 1 / 2) to answer. Both values are then shown for ~1.4 s and the next pair comes up. Skip counts as wrong.
+const SIZE_N = 15, SIZE_MIN = 1.15, SIZE_MAX = 8, SIZE_PAUSE = 1400;
+let sizePairs = [], sizePos = 0, sizeResults = [], sizeMissed = [], sizeShown = [];
+const sizeVal = it => it[SIZE_METRIC];
+const sizeRatio = (a, b) => Math.max(sizeVal(a), sizeVal(b)) / Math.min(sizeVal(a), sizeVal(b));
+const sizeBig = p => sizeVal(p.a) > sizeVal(p.b) ? p.a : p.b;
+const sizeCur = () => over ? null : sizePairs[sizePos] || null;
+function fmtArea(v) { return (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en-US')) + ' km²'; }
+function fmtPop(v) {
+  if (v >= 1e9) return (v / 1e9).toFixed(2) + ' billion';
+  if (v >= 1e6) return (v / 1e6).toFixed(1) + ' million';
+  if (v >= 1e4) return Math.round(v / 1000).toLocaleString('en-US') + ' thousand';
+  return Math.round(v).toLocaleString('en-US');
+}
+const fmtSize = v => SIZE_METRIC === 'pop' ? fmtPop(v) : fmtArea(v);
+const sizeMissLine = p => `${p.a.name} vs ${p.b.name}: ${sizeBig(p).name} ${SIZE_METRIC === 'pop' ? 'has more people' : 'is bigger'}`;
+// 15 random pairs; false when this attempt painted itself into a corner.
+function sizeTry(relax) {
+  const nSame = 7 + (Math.random() < .5 ? 1 : 0), want = shuf(Array.from({ length: SIZE_N }, (_, i) => i < nSame));
+  const free = new Set(pool), out = [];
+  for (const same of want) {
+    let made = null;
+    for (const a of shuf([...free])) {
+      const cand = [...free].filter(b => b !== a && (relax || !DATA.conts || (b.reg === a.reg) === same) && sizeRatio(a, b) >= SIZE_MIN && sizeRatio(a, b) <= SIZE_MAX);
+      if (cand.length) { made = [a, cand[Math.floor(Math.random() * cand.length)]]; break; }
+    }
+    if (!made) return null;
+    free.delete(made[0]); free.delete(made[1]); out.push(Math.random() < .5 ? { a: made[0], b: made[1] } : { a: made[1], b: made[0] });
+  }
+  return out;
+}
+function sizeRound() {
+  for (let i = 0; i < 300; i++) { const r = sizeTry(false); if (r) return r; }
+  for (let i = 0; i < 300; i++) { const r = sizeTry(true); if (r) return r; }
+  throw new Error('could not make a round of pairs');
+}
+function pairView(a, b) {   // frame both countries (huge or antimeridian-wrapped shapes are capped so they do not stretch the frame)
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const cap = .22 * W;
+  for (const it of [a, b]) {
+    const hw = Math.min(it.w / 2, cap), hh = Math.min(it.h / 2, cap);
+    x0 = Math.min(x0, it.cx - hw); x1 = Math.max(x1, it.cx + hw); y0 = Math.min(y0, it.cy - hh); y1 = Math.max(y1, it.cy + hh);
+  }
+  const bw = (x1 - x0) * 1.35, bh = (y1 - y0) * 1.35;
+  const w = Math.max(W / 12, MINW, Math.min(W, Math.max(bw, bh / aspect)));
+  return clampXY((x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w * aspect / 2, w);
+}
+function sizeClear() {   // back to plain land for the previous pair
+  for (const it of sizeShown) {
+    it.slot = ''; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
+    if (it.ring) it.ring.setAttribute('class', 'ring');
+    if (it.lbl) { it.lbl.remove(); it.lbl = null; }
+  }
+  sizeShown = [];
+}
+function showPair() {
+  const p = sizeCur();
+  clearTimeout(nextT); locked = false; sizeClear();
+  askEl.classList.toggle('fin', !p); targetEl.textContent = '';
+  optsEl.textContent = ''; opts = [];
+  if (!p) return;
+  [p.a, p.b].forEach((it, i) => {
+    const cls = i ? 'pb' : 'pa';
+    it.slot = cls; it.el.classList.add(cls); if (it.ring) it.ring.classList.add(cls); gC.appendChild(it.el);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'opt ' + cls; b.setAttribute('aria-label', it.name);
+    const mk = document.createElement('span'); mk.className = 'mk'; mk.setAttribute('aria-hidden', 'true');
+    const im = new Image(); im.alt = ''; im.src = it.flag;
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name;
+    const val = document.createElement('span'); val.className = 'val'; val.setAttribute('aria-hidden', 'true');
+    b.append(mk, im, nm, val); b.onclick = () => sizePick(i);
+    optsEl.append(b); opts.push({ it, b, val });
+  });
+  sizeShown = [p.a, p.b];
+  hot(`Pair ${sizePos + 1} of ${SIZE_N}`);
+  if (laidOut) animateTo(pairView(p.a, p.b));
+}
+// i = 0 / 1 for the button tapped, -1 for Skip. Reveals both values, colours the map, and moves on after SIZE_PAUSE.
+function sizePick(i) {
+  const p = sizeCur(); if (!p || locked) return;
+  locked = true; start();
+  const big = sizeBig(p), small = big === p.a ? p.b : p.a, right = i >= 0 && opts[i].it === big;
+  for (const o of opts) o.val.textContent = fmtSize(sizeVal(o.it));
+  opts.find(o => o.it === big).b.classList.add('ok');
+  big.el.classList.add('found'); if (big.ring) big.ring.classList.add('found'); pulse(big);
+  if (i >= 0 && !right) { opts[i].b.classList.add('no'); small.el.classList.add('miss'); if (small.ring) small.ring.classList.add('miss'); pulse(small); }
+  addLabel(big); addLabel(small);
+  const ratio = (sizeVal(big) / sizeVal(small)).toFixed(1) + '×';
+  const msg = SIZE_METRIC === 'pop' ? `${big.name} has ${ratio} more people` : `${big.name} is ${ratio} bigger`;
+  sizeResults.push(right);
+  const chip = document.createElement('span'); chip.className = 'chip' + (right ? '' : ' miss'); chip.textContent = right ? big.name : `${p.a.name} vs ${p.b.name}`; listEl.prepend(chip);
+  if (right) { count++; nEl.textContent = count; bar.style.width = (count / SIZE_N * 100) + '%'; hot(msg, 'good', 'check'); }
+  else { sizeMissed.push(p); hot((i < 0 ? 'Skipped. ' : 'Not quite. ') + msg, 'bad', 'close'); }
+  nextT = setTimeout(() => { sizePos++; if (sizePos >= sizePairs.length) finish(false); else showPair(); }, SIZE_PAUSE);
+}
+function finishSize(gaveUp) {
+  clearTimeout(nextT); locked = false;
+  if (gaveUp) for (const p of sizePairs.slice(sizeResults.length)) { sizeResults.push(false); sizeMissed.push(p); }   // pairs not answered count as wrong
+  over = true; stop(); inp.disabled = true; inp.blur();
+  sizeClear(); optsEl.textContent = ''; opts = []; optsEl.hidden = true; hot('');
+  askEl.classList.add('fin'); targetEl.textContent = 'All done'; quitBtn.hidden = true;
+  const secs = Math.floor((Date.now() - t0) / 1000);
+  doneEl.textContent = count === SIZE_N ? `All ${SIZE_N} pairs right in ${fmt(secs)}.` : `You got ${count} of ${SIZE_N} pairs right in ${fmt(secs)}.`;
+  doneEl.classList.add('on');
+  giveBtn.textContent = 'Results';
+  showResults(count, secs, saveBest(count, secs), 0);
+}
+function sizeReset() {
+  clearTimeout(nextT); locked = false; sizeClear();
+  sizePairs = sizeRound(); sizePos = 0; sizeResults = []; sizeMissed = [];
+  askEl.querySelector('span').textContent = SIZE_METRIC === 'pop' ? 'Which has more people?' : 'Which is bigger?';
+  optsEl.setAttribute('aria-label', SIZE_METRIC === 'pop' ? 'Choose the country with more people' : 'Choose the bigger country');
+  optsEl.hidden = false; showPair();
+}
+function forcePair(idA, idB) {   // used by the tests: make this pair (any two countries, ratio rules not checked) the current one
+  if (over || !sizePairs[sizePos]) return;
+  sizePairs[sizePos] = { a: byId[idA], b: byId[idB] }; showPair();
+}
+if (SIZE) {
+  giveBtn.onclick = () => { if (over) return openResults(); if (!sizeCur() || locked) return; sizePick(-1); };   // Skip: reveal, counts as wrong
+  quitBtn.onclick = () => { if (!over) { start(); finish(true); } };
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || resEl.classList.contains('on') || !/^[12]$/.test(e.key)) return;
+    sizePick(+e.key - 1);
+  });
+  sizeReset();
 }
 
 // ---------- "borders" mode ----------
@@ -1299,6 +1458,7 @@ if (HOT) {
 relayout(true);
 if (FPICK || LEARN) { laidOut = true; if (current()) animateTo(viewOn(current())); }
 if (BORD) { laidOut = true; if (bordCur()) animateTo(bordView(bordCur())); }
+if (SIZE) { laidOut = true; if (sizeCur()) animateTo(pairView(sizeCur().a, sizeCur().b)); }
 if (!PLACE && !FPICK) inp.focus();
 </script>
 <script>(function () {

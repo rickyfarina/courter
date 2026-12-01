@@ -209,7 +209,10 @@ const MODES = {
   currpick: { answer: e => e.name, aliases: () => [] },           // countries only: the page names a country (highlighted on the map), you pick its currency from 4
   learn: { answer: e => e.name, aliases: e => e.aliases },        // one place is outlined on the map; you type its name
   borders: { answer: e => e.name, aliases: e => e.aliases },      // world only: a country is outlined; you type all its land neighbours (src/data/borders.js)
+  sizearea: { answer: e => e.name, aliases: () => [] },           // world only: 15 pairs of countries; pick the one with the bigger area
+  sizepop: { answer: e => e.name, aliases: () => [] },            // world only: 15 pairs of countries; pick the one with more people
 };
+const SIZE_MODES = ['sizearea', 'sizepop'];
 
 function pageMeta(key, mode) {
   const R = REGIONS[key], isUS = key === 'us';
@@ -278,6 +281,16 @@ function pageMeta(key, mode) {
     placeholder: 'Type a neighbour\u2026', noun: 'countries',
     hint: `A country is outlined on the map, and the map moves to show it and its neighbours. Type the names of the countries it shares a land border with; no need to press Enter. Only its neighbours count. When you have them all, the next country comes up. A round is 10 countries. Skip shows the missing neighbours in red and moves on; Give up ends the round. Borders of the main territory only: overseas territories don't count (French Guiana does not make Brazil a neighbour of France). ${zoom} Full names are required (St. is fine for Saint).`,
   };
+  if (mode === 'sizearea' || mode === 'sizepop') {
+    const area = mode === 'sizearea';
+    return {
+      file: area ? 'world-size-area.html' : 'world-size-pop.html',
+      title: area ? 'Size Compare: Area' : 'Size Compare: Population',
+      heading: area ? 'World \u2014 Bigger by Area' : 'World \u2014 More People',
+      placeholder: '', noun: 'pairs',
+      hint: `Two countries are outlined on the map, each in its own colour that matches the marker on its button. Tap the one with ${area ? 'the bigger total area (land and inland water)' : 'more people (UN estimate for 2024)'}, or press 1 or 2. Then both values are shown and the next pair comes up. A round is 15 pairs, picked at random: the bigger one is never more than 8 times the smaller one, never less than 1.15 times, and no country appears twice. About half the pairs are from the same continent. Skip shows the answer and counts as wrong; Give up ends the round. ${zoom} ${R.note || ''}`.trim(),
+    };
+  }
   if (mode === 'hotcold') return {
     file: 'world-hotcold.html',
     title: 'Hot and Cold Country Game',
@@ -304,7 +317,8 @@ function buildPage(key, geo, entries, mode, dist) {
   // draws every country; the others carry ask: false and never count.
   const unitCount = {};
   for (const e of entries) unitCount[e.currencyUnit] = (unitCount[e.currencyUnit] || 0) + 1;
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'daily', 'flags', 'flagpick', 'learn', 'currency', 'currpick', 'borders'].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' ? { flag: e.flag } : {}),
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'daily', 'flags', 'flagpick', 'learn', 'currency', 'currpick', 'borders', ...SIZE_MODES].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' || SIZE_MODES.includes(mode) ? { flag: e.flag } : {}),
+    ...(mode === 'sizearea' || mode === 'sizepop' ? { area: e.area, pop: e.pop } : {}),
     ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currency' ? { ask: unitCount[e.currencyUnit] === 1 } : {}), ...(mode === 'borders' ? { nb: BORDERS[e.id] } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
@@ -330,7 +344,7 @@ function buildPage(key, geo, entries, mode, dist) {
     .replace('__DATA__', () => JSON.stringify(data));
   fs.writeFileSync(path.join(OUT, meta.file), html);
   console.log(`${meta.file.padEnd(24)} ${String(asked).padStart(3)} places  ${String(Math.round(html.length / 1024)).padStart(5)} KB`);
-  return { key, mode, file: meta.file, count: mode === 'borders' ? quiz.filter(q => q.nb.length >= 2).length : asked, title: meta.title };
+  return { key, mode, file: meta.file, count: mode === 'borders' ? quiz.filter(q => q.nb.length >= 2).length : SIZE_MODES.includes(mode) ? 15 : asked, title: meta.title };
 }
 
 function buildMap(key) {
@@ -338,7 +352,7 @@ function buildMap(key) {
   if (new Set(ids).size !== ids.length) throw new Error(`${key}: duplicate ids`);
   const geo = key === 'us' ? usGeometry(R, ids) : countryGeometry(R, ids);
   let dist = null;
-  return Object.keys(MODES).filter(m => ((m !== 'hotcold' && m !== 'daily' && m !== 'borders') || key === 'world') && !(key === 'us' && ['flags', 'flagpick', 'currency', 'currpick'].includes(m))).map(mode => {
+  return Object.keys(MODES).filter(m => ((m !== 'hotcold' && m !== 'daily' && m !== 'borders' && !SIZE_MODES.includes(m)) || key === 'world') && !(key === 'us' && ['flags', 'flagpick', 'currency', 'currpick'].includes(m))).map(mode => {
     if ((mode === 'hotcold' || mode === 'daily') && !dist) {
       const t0 = Date.now(); dist = borderDistances(geo.geoms, ids);
       console.log(`border distances: ${ids.length} countries, ${dist.refined} refined pairs, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -351,9 +365,9 @@ function buildMap(key) {
 // ---------- home page ----------
 function buildIndex(pages) {
   const noun = p => p.mode === 'capitals' ? p.mode : p.mode === 'flags' || p.mode === 'flagpick' ? 'flags' : p.mode === 'currency' || p.mode === 'currpick' ? (p.mode === 'currency' ? 'currencies' : 'countries') : p.key === 'us' ? 'states' : 'countries';
-  const link = p => `<a class="rb${p.key === 'world' ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}"${p.mode === 'hotcold' ? ' data-lower="1"' : ''}>` +
-    `<span class="rl">${p.label}</span><span class="rs">${p.mode === 'borders' ? '10 countries a round' : `${p.count} ${noun(p)}`}</span></a>`;
-  const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states', learn: 'US states' })[p.mode] : REGIONS[p.key].title;
+  const link = p => `<a class="rb${p.key === 'world' && !SIZE_MODES.includes(p.mode) ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}"${p.mode === 'hotcold' ? ' data-lower="1"' : ''}>` +
+    `<span class="rl">${p.label}</span><span class="rs">${p.mode === 'borders' ? '10 countries a round' : SIZE_MODES.includes(p.mode) ? '15 pairs a round' : `${p.count} ${noun(p)}`}</span></a>`;
+  const label = p => SIZE_MODES.includes(p.mode) ? (p.mode === 'sizearea' ? 'By area' : 'By population') : p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states', learn: 'US states' })[p.mode] : REGIONS[p.key].title;
   const order = ['world', ...COUNTRY_REGIONS];
   const group = (mode, keys) => keys.map(k => pages.find(p => p.key === k && p.mode === mode)).filter(Boolean).map(p => link({ ...p, label: label(p) })).join('\n      ');
   const html = withTheme(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'))
@@ -368,6 +382,7 @@ function buildIndex(pages) {
     .replace('__CURRENCY__', () => group('currency', order))
     .replace('__CURRPICK__', () => group('currpick', order))
     .replace('__BORDERS__', () => group('borders', ['world']))
+    .replace('__SIZE__', () => group('sizearea', ['world']) + '\n      ' + group('sizepop', ['world']))
     .replace('__LEARN__', () => group('learn', [...order, 'us']));
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');
