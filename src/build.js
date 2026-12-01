@@ -203,6 +203,7 @@ const MODES = {
   hotcold: { answer: e => e.name, aliases: e => e.aliases },      // world only: guess countries by name, each is coloured by distance to a hidden one
   flags: { answer: e => e.name, aliases: e => e.aliases },        // countries only: the page shows a flag, you type its country
   flagpick: { answer: e => e.name, aliases: () => [] },           // countries only: the page names a country (highlighted on the map), you pick its flag from 4
+  learn: { answer: e => e.name, aliases: e => e.aliases },        // one place is outlined on the map; you type its name
 };
 
 function pageMeta(key, mode) {
@@ -244,6 +245,13 @@ function pageMeta(key, mode) {
     placeholder: '', noun: 'flags',
     hint: `A country is named at the top and outlined on the map. Tap its flag from the four choices (or press 1 to 4). A wrong pick shows which country that flag belongs to and counts as missed; Skip shows the right flag and counts as missed; Give up ends the quiz. ${zoom} ${R.note || ''}`.trim(),
   };
+  if (mode === 'learn') return {
+    file: isUS ? 'us-learn.html' : `${key}-learn.html`,
+    title: isUS ? 'Learn the US States' : `Learn the Countries: ${R.title}`,
+    heading: isUS ? 'United States \u2014 Learn' : `${R.title} \u2014 Learn`,
+    placeholder: `Type the ${thing}\u2026`, noun: isUS ? 'states' : 'countries',
+    hint: `One ${thing} is outlined on the map, and the map moves to show it. Type its name; no need to press Enter. Skip shows the answer in red and moves on, and counts as missed; Give up ends the quiz. Only the ${thing} outlined counts. ${zoom} Full names are required${isUS ? '' : ' (St. is fine for Saint)'}. ${R.note || ''}`.trim(),
+  };
   if (mode === 'hotcold') return {
     file: 'world-hotcold.html',
     title: 'Hot and Cold Country Game',
@@ -259,7 +267,7 @@ function buildPage(key, geo, entries, mode, dist) {
   const missing = entries.filter(e => !geo.shapes[e.id]).map(e => e.name);
   if (missing.length) throw new Error(`${key}: no map shape for ${missing.join(', ')}`);
 
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'flags', 'flagpick'].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' ? { flag: e.flag } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'flags', 'flagpick', 'learn'].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' ? { flag: e.flag } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
   const seen = {};
@@ -269,7 +277,7 @@ function buildPage(key, geo, entries, mode, dist) {
   }
 
   const data = {
-    W: geo.W, H: geo.H, mode, title: R.title, heading: meta.heading, placeholder: meta.placeholder, noun: meta.noun, hint: meta.hint,
+    W: geo.W, H: geo.H, mode, title: R.title, heading: meta.heading, placeholder: meta.placeholder, noun: meta.noun, thing: key === 'us' ? 'state' : 'country', hint: meta.hint,
     tinyArea: R.tinyArea || 0, noLabel: R.noLabel || [], tinyDim: R.tinyDim || 22, maxZoom: R.maxZoom || 14,
     dynLabels: !!R.dynLabels, conts: key === 'world', atolls: R.atolls || [], context: geo.context, quiz,
   };
@@ -305,7 +313,7 @@ function buildIndex(pages) {
   const noun = p => p.mode === 'capitals' ? p.mode : p.mode === 'flags' || p.mode === 'flagpick' ? 'flags' : p.key === 'us' ? 'states' : 'countries';
   const link = p => `<a class="rb${p.key === 'world' ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}"${p.mode === 'hotcold' ? ' data-lower="1"' : ''}>` +
     `<span class="rl">${p.label}</span><span class="rs">${p.count} ${noun(p)}</span></a>`;
-  const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states' })[p.mode] : REGIONS[p.key].title;
+  const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states', learn: 'US states' })[p.mode] : REGIONS[p.key].title;
   const order = ['world', ...COUNTRY_REGIONS];
   const group = (mode, keys) => keys.map(k => pages.find(p => p.key === k && p.mode === mode)).filter(Boolean).map(p => link({ ...p, label: label(p) })).join('\n      ');
   const html = withTheme(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'))
@@ -315,7 +323,8 @@ function buildIndex(pages) {
     .replace('__PLACE__', () => group('place', [...order, 'us']))
     .replace('__HOTCOLD__', () => group('hotcold', ['world']))
     .replace('__FLAGS__', () => group('flags', order))
-    .replace('__FLAGPICK__', () => group('flagpick', order));
+    .replace('__FLAGPICK__', () => group('flagpick', order))
+    .replace('__LEARN__', () => group('learn', [...order, 'us']));
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');
 }

@@ -470,6 +470,125 @@ async function testFlagsPage(page, file, fails) {
   return `${typed} flags typed to ${fin}/${total}`;
 }
 
+// Learn: one country (or state) is outlined on the map; typing its full name counts, nothing else does.
+async function testLearnPage(page, file, fails) {
+  const data = await page.evaluate(() => DATA);
+  const total = data.quiz.length, inp = page.locator('#inp'), dlg = page.locator('[role=dialog]');
+  const nameOf = id => data.quiz.find(q => q.id === id).name;
+  const score = async () => Number(await page.locator('#n').textContent());
+  const cur = () => page.evaluate(() => current() && current().id);
+  const st = id => page.evaluate(id => ({ found: byId[id].found, revealed: byId[id].revealed, cls: byId[id].el.getAttribute('class') }), id);
+  const status = async () => ((await page.locator('#hot').textContent()) || '').trim();
+  const clear = () => page.evaluate(() => { inp.value = ''; clearTimeout(pend); });
+  const force = async id => { await clear(); await page.evaluate(id => forceTarget(id), id); };
+  const type = async t => { await inp.click(); await page.keyboard.type(t); };
+  const byName = n => data.quiz.find(q => q.name === n);
+
+  // the prompt is a fixed question that does not give the answer away; the current target is outlined on the map
+  const first = await cur();
+  const q1 = data.quiz.find(q => q.id === first), thing = file.startsWith('us-') ? 'state' : 'country';
+  const ask = ((await page.locator('#ask').innerText()) || '').trim();
+  if (ask !== `Which ${thing} is outlined?`) fails.push(`${file}: prompt is "${ask}"`);
+  for (const n of [q1.name, ...q1.aliases]) if (ask.toLowerCase().includes(n.toLowerCase())) fails.push(`${file}: prompt contains the answer "${n}"`);
+  if (await page.locator('#ask img').count()) fails.push(`${file}: learn prompt has an image`);
+  const outlined = () => page.evaluate(() => ({ ids: items.filter(i => i.el.classList.contains('target')).map(i => i.id), cur: current().id }));
+  const o1 = await outlined();
+  if (o1.ids.length !== 1 || o1.ids[0] !== first) fails.push(`${file}: outlined ${o1.ids} but the target is ${first}`);
+  const sw = await page.evaluate(id => { const c = getComputedStyle(byId[id].el); const o = items.find(i => i.id !== id), oc = getComputedStyle(o.el); return { s: c.stroke, o: oc.stroke, f: c.fill, of: oc.fill }; }, first);
+  if (/none/.test(sw.s) || (sw.s === sw.o && sw.f === sw.of)) fails.push(`${file}: target outline not visible (${JSON.stringify(sw)})`);
+  if (!(await page.evaluate(() => document.body.classList.contains('learn')))) fails.push(`${file}: body lacks the learn class`);
+  if (!(await page.evaluate(() => document.querySelector('#hot').getAttribute('aria-live') === 'polite'))) fails.push(`${file}: #hot is not aria-live polite`);
+  if (file === 'world-learn.html' && !(await page.locator('.conts .chip').count())) fails.push(`${file}: continent chips missing`);
+  for (const id of ['give', 'quit', 'reset', 'inp']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) fails.push(`${file}: #${id} is under 44px tall`); }
+
+  // (a) a different country's full name does not count: no score, shake + "Not that one" on Enter
+  const t1 = first, other = data.quiz.find(q => q.id !== t1 && !data.quiz.some(o => o !== q && [o.name, ...o.aliases].some(n => n.toLowerCase().startsWith(q.name.toLowerCase()))));
+  await type(other.name); await page.waitForTimeout(1050);
+  if (await score() || (await st(other.id)).found || (await st(t1)).found) fails.push(`${file}: "${other.name}" counted while ${nameOf(t1)} was the target`);
+  await page.keyboard.press('Enter');
+  if (!(await page.evaluate(() => inp.classList.contains('bad')))) fails.push(`${file}: wrong country on Enter did not shake the input`);
+  if (await status() !== 'Not that one') fails.push(`${file}: wrong country status "${await status()}", expected "Not that one"`);
+  if (await score() || (await cur()) !== t1) fails.push(`${file}: wrong country on Enter changed the score or moved on`);
+  await clear();
+
+  // (b) Niger / Nigeria (africa): the short name waits 900 ms; Enter does not; the other way round never matches
+  if (file === 'africa-learn.html') {
+    const niger = byName('Niger'), nigeria = byName('Nigeria'), guinea = byName('Guinea');
+    await force(niger.id); await type('Niger'); await page.waitForTimeout(300);
+    if ((await st(niger.id)).found) fails.push(`${file}: Niger counted at once; it is a prefix of Nigeria and should wait`);
+    await page.waitForTimeout(900);
+    if (!(await st(niger.id)).found) fails.push(`${file}: Niger not counted after the ~900 ms wait`);
+    await page.evaluate(() => reset()); await force(niger.id);
+    await type('Niger'); await page.keyboard.press('Enter');
+    if (!(await st(niger.id)).found) fails.push(`${file}: Enter did not accept Niger immediately`);
+    await page.evaluate(() => reset()); await force(nigeria.id);
+    await type('Niger'); await page.waitForTimeout(1200); await page.keyboard.press('Enter');
+    if ((await st(niger.id)).found || (await st(nigeria.id)).found || await score()) fails.push(`${file}: typing "Niger" for the Nigeria flag counted`);
+    await clear(); await type('Nigeria'); await page.waitForTimeout(150);
+    if (!(await st(nigeria.id)).found) fails.push(`${file}: Nigeria was not accepted straight away`);
+    await page.evaluate(() => reset());
+    await force(guinea.id); await type('Guinea'); await page.waitForTimeout(300);
+    if ((await st(guinea.id)).found) fails.push(`${file}: Guinea counted at once; it is a prefix of Guinea-Bissau`);
+    await page.waitForTimeout(900);
+    if (!(await st(guinea.id)).found) fails.push(`${file}: Guinea not counted after the wait`);
+  }
+  await page.evaluate(() => reset());
+
+  // (c) Skip: a miss, red on the map, status names the country, next place, focus stays on the input
+  const t2 = await cur(), n2 = nameOf(t2);
+  await inp.click(); await page.click('#give');
+  const sk = await st(t2);
+  if (!sk.revealed || !/\bmiss\b/.test(sk.cls) || sk.found) fails.push(`${file}: Skip did not mark ${n2} as missed (${sk.cls})`);
+  if (await score()) fails.push(`${file}: Skip scored`);
+  if (await status() !== `That was ${n2}`) fails.push(`${file}: Skip status "${await status()}"`);
+  if ((await cur()) === t2) fails.push(`${file}: Skip did not show the next place`);
+  if (!(await page.evaluate(() => document.activeElement.id === 'inp'))) fails.push(`${file}: Skip took focus off the input`);
+  // a correct answer: green, status with icon, score, focus kept, map glides there, next place
+  const t3 = await cur();
+  await type(nameOf(t3)); await page.waitForFunction(() => Number(document.getElementById('n').textContent) === 1, null, { timeout: 1800 }).catch(() => {});
+  const ok = await st(t3);
+  if (!ok.found || !/\bfound\b/.test(ok.cls)) fails.push(`${file}: ${nameOf(t3)} did not turn green`);
+  if (!(await status()).includes(nameOf(t3)) || !(await page.evaluate(() => document.querySelector('#hot svg')))) fails.push(`${file}: correct-answer status "${await status()}" lacks the name or icon`);
+  if (await page.evaluate(() => inp.value) !== '') fails.push(`${file}: input not cleared after a correct answer`);
+  if (!(await page.evaluate(() => document.activeElement.id === 'inp'))) fails.push(`${file}: correct answer took focus off the input`);
+  await page.waitForTimeout(400);
+  const nxt = await cur();
+  const inView = await page.evaluate(id => { const it = byId[id]; return it.cx > view.x && it.cx < view.x + view.w && it.cy > view.y && it.cy < view.y + view.h; }, nxt);
+  if (!inView) fails.push(`${file}: map did not glide to the next target ${nameOf(nxt)}`);
+  if (nxt === t3 || (await outlined()).ids.join() !== nxt) fails.push(`${file}: next target not outlined`);
+
+  // Give up ends it: everything left is red, results card opens with a missed list
+  await page.click('#quit');
+  const left = await page.evaluate(() => items.filter(i => !i.found && !i.revealed).length);
+  const missed = await page.evaluate(() => items.filter(i => i.revealed).length);
+  if (left || missed !== total - 1) fails.push(`${file}: Give up left ${left} unmarked, ${missed} missed (expected ${total - 1})`);
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (!(await dlg.isVisible()) || (await page.locator('#res-miss-list li').count()) !== total - 1) fails.push(`${file}: Give up results card or missed list wrong`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => reset());
+  if (await score() || await page.locator('#list .chip').count() || await page.evaluate(() => items.some(i => i.found || i.revealed))) fails.push(`${file}: Reset did not clear the board`);
+
+  // full run: every place, typed letter by letter, to 100% and the results card
+  let typed = 0;
+  for (let i = 0; i < total; i++) {
+    const id = await cur();
+    if (!id) { fails.push(`${file}: ran out of places after ${i}`); break; }
+    const before = await score();
+    await type(nameOf(id));
+    try { await page.waitForFunction(b => Number(document.getElementById('n').textContent) > b, before, { timeout: 1800 }); } catch { /* reported below */ }
+    await clear(); typed++;
+    if (!(await st(id)).found) { fails.push(`${file}: "${nameOf(id)}" did not light up when typed as the target`); break; }
+  }
+  const fin = await score(), done = (await page.locator('#done').textContent()) || '';
+  if (fin !== total || !done.startsWith(`All ${total} found`)) fails.push(`${file}: final score ${fin}/${total}, "${done}"`);
+  await dlg.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+  const txt = (await dlg.textContent()) || '';
+  if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
+  const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
+  if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  return `${typed} places typed to ${fin}/${total}`;
+}
+
 // "Pick the flag" pages (*-flagpick.html): the page names a country, you pick its flag from 4 buttons.
 async function testFlagpickPage(page, file, fails) {
   const data = await page.evaluate(() => DATA);
@@ -651,7 +770,7 @@ async function testFlagpickPage(page, file, fails) {
     let summary;
     try {
       const mode = await page.evaluate(() => DATA.mode);
-      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : await testTypingPage(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);

@@ -75,13 +75,19 @@
   .place .ask { display: flex; }
   /* flags: the prompt is a flag image; the answer is typed, so the input stays */
   #quit { display: none; }
-  .flags #quit { display: block; }
-  .flags .row { flex-wrap: wrap; }
-  .flags .row button { padding: 0 10px; font-size: 14px; }
-  .flags #inp { padding-left: 10px; padding-right: 10px; }
-  .flags .ask { display: flex; flex: 1 1 100%; justify-content: center; padding: var(--sp-2); }
+  .flags #quit, .learn #quit { display: block; }
+  .flags .row, .learn .row { flex-wrap: wrap; }
+  .flags .row button, .learn .row button { padding: 0 10px; font-size: 14px; }
+  .flags #inp, .learn #inp { padding-left: 10px; padding-right: 10px; }
+  .flags .ask, .learn .ask { display: flex; flex: 1 1 100%; justify-content: center; padding: var(--sp-2); }
   .flags .ask span, .flags .ask b, .flags .ask.fin img { display: none; }
   .flags .ask.fin b { display: block; }
+  /* learn: the prompt is a plain question (the answer is never in it); the country is outlined on the map */
+  .learn .ask { gap: var(--sp-2); }
+  .learn .ask span { color: var(--ink); font-size: var(--fs-lg); font-weight: 650; text-align: center; }
+  .learn .ask b { display: none; }
+  .learn .ask.fin b { display: block; }
+  .learn .ask.fin span { display: none; }
   .ask img { display: block; height: 72px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-sm);
     border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
   @media (min-width: 700px) { .ask img { height: 108px; } }
@@ -107,7 +113,7 @@
   .c.atoll.target { stroke: var(--accent); stroke-width: var(--asw, 3); }
   .ring.target { stroke: var(--accent); stroke-dasharray: none; stroke-width: var(--rswf, 2); opacity: 1; }
   .hot { display: none; min-height: 20px; margin: var(--sp-2) 2px 0; font-size: var(--fs-sm); font-weight: 600; }
-  .place .hot, .hotcold .hot, .flags .hot, .fpick .hot { display: block; }
+  .place .hot, .hotcold .hot, .flags .hot, .learn .hot, .fpick .hot { display: block; }
   .hot .ico { display: inline-block; vertical-align: -.2em; margin-right: 4px; }
   .hot.good { color: var(--found); }
   .hot.bad { color: var(--miss); }
@@ -234,6 +240,9 @@ if (PLACE) document.body.classList.add('place');
 const FLAGS = DATA.mode === 'flags';   // "flags": the page shows a flag; you type its country (reuses the place-it skeleton below)
 if (HOT) document.body.classList.add('hotcold');
 if (FLAGS) document.body.classList.add('flags');
+const LEARN = DATA.mode === 'learn';   // "learn": one place is outlined on the map; you type its name (flags skeleton, no flag image)
+if (LEARN) document.body.classList.add('learn');
+const TYPED = FLAGS || LEARN;   // the typed-answer-for-the-current-target modes
 const FPICK = DATA.mode === 'flagpick';   // "pick the flag": the page names a country and outlines it on the map; you pick its flag from 4
 if (FPICK) document.body.classList.add('fpick');
 document.getElementById('title').textContent = DATA.heading;
@@ -286,7 +295,7 @@ function fitSize() {
   const cw = svg.clientWidth || 400, ih = window.innerHeight, iw = window.innerWidth;
   const natural = cw * H / W;
   let h = natural;
-  if (ih > iw && iw < 700) { const sm = HOT || FLAGS || FPICK, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
+  if (ih > iw && iw < 700) { const sm = HOT || TYPED || FPICK, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
   svg.style.height = Math.round(h) + 'px';
   aspect = (svg.clientHeight || h) / (svg.clientWidth || cw);
 }
@@ -493,12 +502,13 @@ function markFound(it) {
   const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tipText(it);
   listEl.prepend(chip);
   showTip(tipText(it));
-  if (!PLACE && !FLAGS && !FPICK && count === items.length) finish();   // place, flags and pick-the-flag finish from next()
+  if (!PLACE && !TYPED && !FPICK && count === items.length) finish();   // place, flags and pick-the-flag finish from next()
 }
 function finish(gaveUp) {
   if (HOT) return finishHot(gaveUp);
   over = true; stop(); inp.disabled = true; inp.blur();
-  if (FLAGS || FPICK) { askEl.classList.add('fin'); targetEl.textContent = 'All done'; quitBtn.hidden = true; }
+  if (TYPED || FPICK) { askEl.classList.add('fin'); targetEl.textContent = 'All done'; quitBtn.hidden = true; }
+  if (LEARN) highlight(null);
   if (FPICK) { clearTimeout(nextT); highlight(null); optsEl.hidden = true; }
   const secs = Math.floor((Date.now() - t0) / 1000);
   if (gaveUp) {
@@ -507,9 +517,9 @@ function finish(gaveUp) {
       const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = tipText(it); listEl.append(chip);
     }
     doneEl.textContent = `You got ${count} of ${items.length}. Missed ${DATA.noun} are in red; tap any one to see ${DATA.mode === 'capitals' ? 'the answer' : 'its name'}.`;
-  } else if ((PLACE || FLAGS || FPICK) && count < items.length) {
+  } else if ((PLACE || TYPED || FPICK) && count < items.length) {
     doneEl.textContent = FPICK ? `You picked ${count} of ${items.length} flags in ${fmt(secs)}. The ones you missed are in red.` : PLACE ? `You placed ${count} of ${items.length} within 3 taps, in ${fmt(secs)}. The ones you missed are in red.`
-      : `You named ${count} of ${items.length} flags in ${fmt(secs)}. The ones you missed are in red.`;
+      : `You named ${count} of ${items.length} ${LEARN ? DATA.noun : 'flags'} in ${fmt(secs)}. The ones you missed are in red.`;
   } else {
     doneEl.textContent = `All ${items.length} ${PLACE ? 'placed' : 'found'} in ${fmt(secs)}.`;
   }
@@ -617,7 +627,7 @@ function reset() {
   stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
   document.getElementById('res-miss').style.display = '';
   nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on');
-  clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE || FLAGS || FPICK ? 'Skip' : 'Give up'; quitBtn.hidden = false; clearTimeout(pend); clearTimeout(shareTimer);
+  clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE || TYPED || FPICK ? 'Skip' : 'Give up'; quitBtn.hidden = false; clearTimeout(pend); clearTimeout(shareTimer);
   inp.disabled = false; inp.value = '';
   for (const it of items) {
     it.found = it.revealed = false; it.gd = null; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
@@ -625,7 +635,7 @@ function reset() {
     if (it.lbl) { it.lbl.remove(); it.lbl = null; }
   }
   document.getElementById('zfit').click();
-  if (PLACE || FLAGS || FPICK) placeReset(); else if (HOT) hotReset();
+  if (PLACE || TYPED || FPICK) placeReset(); else if (HOT) hotReset();
   if (!PLACE && !FPICK) inp.focus();
 }
 document.getElementById('reset').onclick = reset;
@@ -639,17 +649,17 @@ function check(final) {
   if (!v) return;
   const hit = byKey(v);
   if (!hit) return;
-  if (FLAGS && hit !== current()) return;   // flags: only the flag on screen counts
+  if (TYPED && hit !== current()) return;   // flags and learn: only the current target counts
   // If the text is also the start of a longer, not-yet-found answer (Dominica / Dominican Republic), wait briefly.
   // In flags mode every other country counts, found or not, because any of them might still be what you meant.
-  const longer = items.some(it => (FLAGS || !it.found) && it !== hit && it.keys.some(k => k.startsWith(v) && k !== v));
+  const longer = items.some(it => (TYPED || !it.found) && it !== hit && it.keys.some(k => k.startsWith(v) && k !== v));
   if (longer && !final) {
     clearTimeout(pend);
     pend = setTimeout(() => { if (norm(inp.value) === v) check(true); }, 900);
     return;
   }
   inp.value = '';
-  if (FLAGS) { start(); markFound(hit); hot(hit.name, 'good', 'check'); animateTo(viewOn(hit)); return next(); }
+  if (TYPED) { start(); markFound(hit); hot(hit.name, 'good', 'check'); if (!LEARN) animateTo(viewOn(hit)); return next(); }
   if (hit.found) { // already have it: pulse it
     pulse(hit); showTip(tipText(hit) + ' (already found)');
     return;
@@ -662,7 +672,7 @@ inp.addEventListener('keydown', e => {
     const before = count; (HOT ? checkHot : check)(true);
     if (count === before && inp.value) {
       inp.classList.add('bad'); setTimeout(() => inp.classList.remove('bad'), 300);
-      if (FLAGS && byKey(norm(inp.value))) hot('Not that one', 'bad', 'close');   // a real country, but not this flag's
+      if (TYPED && byKey(norm(inp.value))) hot('Not that one', 'bad', 'close');   // a real country, but not this flag's
     }
   }
 });
@@ -677,6 +687,7 @@ const askEl = document.getElementById('ask'), quitBtn = document.getElementById(
 let flagImg = null, preload = null;
 let nextT = 0, locked = false, opts = [], queued = null, hl = null, laidOut = false;   // pick the flag: pending advance, input lock, the 4 buttons, next question's choices, outlined country
 if (FPICK) askEl.querySelector('span').textContent = 'Which flag is';
+if (LEARN) askEl.querySelector('span').textContent = `Which ${DATA.thing} is outlined?`;
 if (FLAGS) { flagImg = new Image(); flagImg.alt = 'Flag to identify'; flagImg.id = 'flag'; flagImg.decoding = 'async'; askEl.append(flagImg); }
 function current() { return over ? null : items[order[pos]] || null; }
 const ICON = { check: '__ICON_check__', close: '__ICON_close__', arrowUp: '__ICON_arrowUp__', thermometer: '__ICON_thermometer__' };
@@ -729,6 +740,11 @@ function showTarget() {
   if (FPICK) {
     askEl.classList.toggle('fin', !t); targetEl.textContent = t ? t.name : '';
     highlight(t); if (t) { showChoices(t); if (laidOut) animateTo(viewOn(t)); }
+    return;
+  }
+  if (LEARN) {   // the prompt is a fixed question; the answer is the outlined place, never named
+    askEl.classList.toggle('fin', !t); targetEl.textContent = '';
+    highlight(t); if (t && laidOut) animateTo(viewOn(t));
     return;
   }
   if (FLAGS) {   // the prompt is the flag itself (never its name); the next flag is fetched ahead so the switch is instant
@@ -799,7 +815,7 @@ function next() {
   pos++; tries = 0; lastKm = null;
   if (pos >= order.length) { finish(); targetEl.textContent = 'Done'; } else showTarget();
 }
-document.getElementById('give').textContent = PLACE || FLAGS || FPICK ? 'Skip' : 'Give up';
+document.getElementById('give').textContent = PLACE || TYPED || FPICK ? 'Skip' : 'Give up';
 if (PLACE) {
   // In this mode the first button skips the current place (it is shown in red) instead of ending the game.
   document.getElementById('give').onclick = () => {
@@ -807,7 +823,7 @@ if (PLACE) {
     const t = current(); if (!t) return; start(); tries = MAX_TRIES - 1; guess(null, [-1e6, -1e6]);
   };
   placeReset();
-} else if (FLAGS) {
+} else if (TYPED) {
   // Skip shows the current flag's country in red (a miss) and moves on; Give up ends the quiz. Neither takes focus
   // off the text box, so the phone keyboard stays up.
   const keep = b => { b.addEventListener('pointerdown', e => e.preventDefault()); b.addEventListener('mousedown', e => e.preventDefault()); };
@@ -817,7 +833,7 @@ if (PLACE) {
     const t = current(); if (!t) return;
     start(); inp.value = ''; clearTimeout(pend);
     reveal(t);
-    hot(`That was ${t.name}`, 'bad', 'close'); animateTo(viewOn(t)); showTip(t.name);
+    hot(`That was ${t.name}`, 'bad', 'close'); if (!LEARN) animateTo(viewOn(t)); showTip(t.name);
     next(); if (!inp.disabled) inp.focus();
   };
   quitBtn.onclick = () => { if (!over) { start(); finish(true); } };
@@ -1001,7 +1017,7 @@ if (HOT) {
 }
 
 relayout(true);
-if (FPICK) { laidOut = true; if (current()) animateTo(viewOn(current())); }
+if (FPICK || LEARN) { laidOut = true; if (current()) animateTo(viewOn(current())); }
 if (!PLACE && !FPICK) inp.focus();
 </script>
 <script>__THEME_JS__</script>

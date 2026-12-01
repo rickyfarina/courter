@@ -21,5 +21,6 @@ module.exports = {
   flag: make('<path d="M5 21V3"/><path d="M5 4h13l-2.5 4.5L18 13H5"/>'),
   tricolor: make('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14"/>'),
   thermometer: make('<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/>'),
+  outline: make('<path d="M4 8l5-3.5 5 2 6 1.5-1 6.5-5.5 3.5-4-1.5L4 17z" stroke-dasharray="3 2.5"/>'),
   target: make('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>'),
 };
