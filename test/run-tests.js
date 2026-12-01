@@ -22,13 +22,13 @@ const DOCS = path.join(__dirname, '..', 'docs');
 const MUST_NOT_MATCH = {
   countries: ['Congo', 'Korea', 'St Kitts', 'Saint Vincent', 'St Vincent and Grenadines', 'Trinidad', 'Bosnia', 'Antigua',
     'Papua', 'Sao Tome', 'Macedonia', 'Timor', 'Emirates', 'Dominican', 'Marshall', 'Solomon', 'Bissau', 'S Sudan',
-    'Central Africa', 'Arab Emirates', 'Vatican', 'Micronesia Federated'],
+    'Central Africa', 'Arab Emirates', 'Vatican', 'Federated Micronesia'],
   capitals: ['Guatemala', 'Panama', 'Mexico', 'Kuwait', 'Delhi', 'Port', 'Santo', 'Abu', 'Tel Aviv', 'Sao', 'Bandar',
-    'Kuala', 'Addis', 'Sri', 'Dar', 'Port of', 'Washington State', 'Saint Johns Newfoundland', 'Jayawardenepura Kotte'],
+    'Kuala', 'Addis', 'Sri', 'Dar', 'Port of', 'DC', 'Johns', 'Jayawardenepura Kotte'],
   states: ['Carolina', 'Dakota', 'Hampshire', 'Jersey', 'Wash', 'DC', 'District of Columbia', 'Rhode', 'Virgina', 'Mass',
     'NY', 'CA', 'Mexico', 'York', 'West'],
   'state capitals': ['Salt Lake', 'Jefferson', 'Oklahoma', 'Carson', 'Little', 'Paul', 'Baton', 'Santa', 'Des', 'Lake City',
-    'St Paul Minnesota', 'Rock'],
+    'Minnesota St Paul', 'Rock'],
 };
 // [page, prefix name, longer name]: typing the prefix must wait ~900 ms before it counts.
 const AMBIGUOUS = [
@@ -124,10 +124,20 @@ async function testPlacePage(page, file, fails) {
   if (score !== total || !/^All \d+ placed/.test(done)) fails.push(`${file}: place score ${score}/${total}, "${done}"`);
   // A real finger tap on a big country must count as a guess.
   await page.evaluate(() => reset());
-  const big = await page.evaluate(() => { const it = items.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0]; forceTarget(it.id); return it.id; });
-  const box = await page.locator(`path[data-id="${big}"]`).boundingBox();
-  const cen = await page.evaluate(id => { const it = byId[id]; const r = svg.getBoundingClientRect(); return [r.left + (it.cx - view.x) / view.w * r.width, r.top + (it.cy - view.y) / view.h * r.height]; }, big);
-  if (box) {
+  // Pick the biggest place whose centre point is actually on its own shape (the US centre, pulled
+  // north by Alaska, lands on Canada), scroll the map into view, then tap there with a finger.
+  await page.locator('#svg').scrollIntoViewIfNeeded();
+  const cen = await page.evaluate(() => {
+    const r = svg.getBoundingClientRect();
+    for (const it of items.slice().sort((a, b) => b.w * b.h - a.w * a.h)) {
+      const x = r.left + (it.cx - view.x) / view.w * r.width, y = r.top + (it.cy - view.y) / view.h * r.height;
+      const el = document.elementFromPoint(x, y);
+      if (el && el.getAttribute('data-id') === it.id) { forceTarget(it.id); return [x, y]; }
+    }
+    return null;
+  });
+  if (!cen) fails.push(`${file}: no tappable place found for the touch test`);
+  else {
     await page.touchscreen.tap(cen[0], cen[1]);
     await page.waitForTimeout(400);
     if (Number(await page.locator('#n').textContent()) !== 1) fails.push(`${file}: tapping the target on screen did not score`);
