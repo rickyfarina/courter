@@ -11,11 +11,11 @@ The user can reorder or add items at any time.
 - **Everything static:** no server, no sign-up, works offline, mobile first (iPhone 14 Pro).
 
 ## Core (from the first build, finish these first if they're missing)
-- [ ] Project builds into a GitHub Pages folder; home page links to every quiz
-- [ ] Country quizzes (6 regions) rebuilt and passing tests
-- [ ] US states quiz; US state capitals quiz
-- [ ] World capitals quizzes for every region
-- [ ] Shared data files (name, aliases, capital, region, and slots for flag and currency)
+- [x] Project builds into a GitHub Pages folder; home page links to every quiz
+- [x] Country quizzes (6 regions) rebuilt and passing tests
+- [x] US states quiz; US state capitals quiz
+- [x] World capitals quizzes for every region
+- [x] Shared data files (name, aliases, capital, region, and slots for flag and currency)
 
 ## Design pass
 - [ ] Design tokens (colors, spacing, radius, font sizes) in one CSS file shared by every page
@@ -28,7 +28,7 @@ The user can reorder or add items at any time.
 - [ ] Use an inline SVG icon set; no emoji in the UI chrome
 
 ## New game modes
-- [ ] **Place it:** the app names a country or state and you tap it on the map; wrong taps show the correct one
+- [x] **Place it:** the app names a country or state and you tap it on the map; wrong taps show the correct one
 - [ ] **Hot and cold:** guess a country by name; each guess colors it from icy blue to red by distance to the hidden target, and the guess list is sorted by distance
 - [ ] **Flags:** add flag images (free, public-domain SVGs bundled locally, for example from the `flag-icons` npm package); a flag quiz (see the flag, type the country) and a reverse mode
 - [ ] **Currencies:** add currency data; a quiz to type the country for a currency, or the reverse
