@@ -33,8 +33,8 @@ The user can reorder or add items at any time.
 - [x] **Flags:** add flag images (free, public-domain SVGs bundled locally, for example from the `flag-icons` npm package); a flag quiz (see the flag, type the country) and a reverse mode
 - [x] **Currencies:** add currency data; a quiz to type the country for a currency, or the reverse
 - [x] **Learn mode:** flash a highlighted country and ask for its name (the reverse of the main quiz)
-- [ ] **Daily challenge:** one seeded puzzle per day (same for everyone), with a streak counter saved in `localStorage`
-- [ ] **Borders:** name all the neighbors of a given country
+- [x] **Daily challenge:** one seeded puzzle per day (same for everyone), with a streak counter saved in `localStorage`
+- [x] **Borders:** name all the neighbors of a given country
 - [ ] **Size compare:** which of two countries is bigger, by area or population
 
 ## Quality
@@ -68,3 +68,8 @@ The user can reorder or add items at any time.
 - Pick the currency: show the currency symbol (for example ¥, ₹, €) on each choice button as a second clue; needs a symbol field in countries.js.
 - Learn: a "practice my misses" button on the results card that replays only the places you skipped.
 - Learn and Pick the flag/currency: the first question's map glide can start before the page settles on the World page, so the first target sits near the edge; re-frame once fonts have loaded.
+- Daily: a small calendar on the home card showing the last 7 days (solved, missed, not played).
+- Daily: a second daily puzzle type (for example a daily Borders country or a daily flag) on alternate days.
+- Borders: regional versions (Europe, Africa, Asia, Americas), so players can practise one continent's borders.
+- Borders: an "easy" round that shows the number of letters or the first letter of each missing neighbour.
+- Borders: Brazil shows 9 neighbours because French Guiana (France) is left out on purpose; a small note on the results card could explain this when a player meets it.

@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-01 (seventh run)
+
+**What changed**
+- New game: **Daily challenge**. It has its own card at the top of the home page. Each day there's one mystery country, and everyone gets the same one. You play it like Hot and cold: type countries, and each guess is coloured by how close it is. No country comes up twice within 197 days.
+  - Once you find it or give up, today's puzzle is locked. Come back later and you'll see your finished map and guesses. If you leave halfway, your guesses are still there when you come back.
+  - Solve it on days in a row to build a **streak**. Giving up or missing a day resets the streak to 0. Your best streak is kept.
+  - The results card shows your streak and how long until the next puzzle. Share copies "Courter Daily #N" with your coloured squares and streak. The home card shows today's result ("solved in 4 guesses", "missed" or "not played") and your streak.
+  - Daily #1 is 1 December 2026. The day changes at midnight on your phone's clock.
+- New game: **Borders**. Its card is on the home page, after Hot and cold. A country is outlined on the map. Type the names of all the countries it shares a land border with, with no need to press Enter. A round is 10 countries. Each neighbour you find lights up green. When you've named them all, the next country comes up. **Skip** shows the ones you missed in red, then moves on. **Give up** ends the round, and the results card lists the missed neighbours by country.
+- The list of land borders is stored with the site. It counts only the main part of each country, plus places such as Ceuta (Spain, bordering Morocco) and Kaliningrad (Russia, bordering Poland and Lithuania). Overseas territories don't count, so **Brazil has 9 neighbours, not 10**: France (French Guiana) is left out. Every judgement call is written in src/data/NOTES.md.
+- The automatic tests now cover both new games, including streaks over several days and a full Borders round. That makes 54 pages in all, and every one passes.
+
+**What to try**
+- Play today's Daily challenge, then go back to the home page and check the card shows your result. Come back tomorrow for a new one, and check your streak goes up to 2.
+- Open Borders and try a big one like China (14 neighbours) if it comes up.
+- In Borders, type a country that isn't a neighbour on purpose: nothing happens. Press Enter and it says "Not a neighbour".
+
+**Known issues**
+- The Daily challenge uses the date on your phone, so friends in other time zones switch puzzles at different times.
+- Daily streaks are saved only on one device. Playing on a different phone or browser starts a new streak.
+- In Borders, the text box shares its row with three buttons, so it's a bit narrow on a phone, as in Learn.
+- The Borders best score is just how many neighbours you found, and rounds have different totals. So a round with more neighbours makes a new best easier.
+
 ## 2026-12-01 (sixth run)
 
 **What changed**
