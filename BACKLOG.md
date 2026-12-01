@@ -35,11 +35,11 @@ The user can reorder or add items at any time.
 - [x] **Learn mode:** flash a highlighted country and ask for its name (the reverse of the main quiz)
 - [x] **Daily challenge:** one seeded puzzle per day (same for everyone), with a streak counter saved in `localStorage`
 - [x] **Borders:** name all the neighbors of a given country
-- [ ] **Size compare:** which of two countries is bigger, by area or population
+- [x] **Size compare:** which of two countries is bigger, by area or population
 
 ## Quality
 - [x] Best times and scores per quiz in `localStorage` (wrapped in try/catch)
-- [ ] Accessibility: keyboard play, visible focus, ARIA live announcements for found answers, color contrast checked
+- [x] Accessibility: keyboard play, visible focus, ARIA live announcements for found answers, color contrast checked
 - [ ] Installable as a home-screen app (PWA manifest plus an offline service worker)
 - [ ] Playwright regression tests cover every page and mode
 - [ ] Lighthouse mobile score of 90 or better
@@ -47,7 +47,6 @@ The user can reorder or add items at any time.
 ## Ideas added by agents
 <!-- Agents: add new ideas here -->
 - Self-host the Outfit font file in docs/ so the app looks identical offline (removes the only network request).
-- Light theme: the green "found" colour on the light background is about 3.3:1 contrast; darken `--found` slightly for small text.
 - Results card: on 100% runs, add a short confetti-free celebration (pulse the score tile) and show the previous best time beside the new one.
 - Home page: a "Continue" row showing the quiz you played most recently (the saved `last` date makes this easy).
 - Share text could include a simple row of squares per region on the world quiz (found vs missed), made from plain characters.
@@ -73,3 +72,8 @@ The user can reorder or add items at any time.
 - Borders: regional versions (Europe, Africa, Asia, Americas), so players can practise one continent's borders.
 - Borders: an "easy" round that shows the number of letters or the first letter of each missing neighbour.
 - Borders: Brazil shows 9 neighbours because French Guiana (France) is left out on purpose; a small note on the results card could explain this when a player meets it.
+- Size compare: an endless "keep going until you're wrong" version, with your longest run as the best score.
+- Size compare: a third version by GDP or by coastline length (needs new data in countries.js).
+- Size compare: the area and population figures were written from reference knowledge, not downloaded; a one-off check against the UN 2024 table would be worth doing.
+- Accessibility: announce each new question in the pick and size modes (today only the result of an answer is read out).
+- Accessibility: text-box and card borders are faint (about 1.3:1); a slightly stronger `--line` would help people with low vision.

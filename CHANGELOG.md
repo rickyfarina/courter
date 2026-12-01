@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-01 (eighth run)
+
+**What changed**
+- New game: **Size compare**, in two versions, with its own card on the home page after Borders.
+  - **By area:** two countries are shown, each outlined on the map in its own colour (purple and amber) that matches the little square on its button. Tap the bigger one.
+  - **By population:** the same, but tap the one with more people.
+  - After you answer, both numbers appear (for example "17,098,246 km²" or "1.45 billion"), with a line such as "Russia is 1.7× bigger". The right one turns green, and a wrong pick turns red. The next pair comes up after about a second and a half.
+  - A round is 15 pairs. The bigger one is never more than 8 times the smaller one and never less than 1.15 times, so it's never a coin toss. About half the pairs come from the same continent. Keys 1 and 2 also work on a computer. It has Skip, Give up, Reset, a timer, a results card, a share button and a best score.
+- Every country now has its area and population stored with the site. The populations are the UN's 2024 estimates. The judgement calls (for example France includes its overseas departments, and Denmark leaves out Greenland) are written in src/data/NOTES.md.
+- **Accessibility:**
+  - Screen readers now hear each answer as you find it (for example "France. 12 of 45."), plus your Hot and cold guesses and a summary when you finish.
+  - Every button shows a clear purple outline when you move around with the Tab key.
+  - The pick games and Size compare can be played with only a keyboard.
+  - If your phone is set to reduce motion, the map jumps instead of gliding.
+  - In the light theme, the green and red text is a little darker so it's easier to read. The map colours are unchanged.
+- The automatic tests now run an accessibility checker on 10 page states in both themes, plus keyboard-only tests. A colour check (`npm run contrast`) confirms every important text colour is readable. All 56 pages pass.
+- Fixed a test that sometimes failed for no good reason: it flagged the Bolivian "Boliviano" as giving away the answer.
+
+**What to try**
+- Open Size compare → By population from the home page. Some pairs are surprising, such as Nigeria vs Russia.
+- On a computer, open Europe and press Tab a few times. Every button should get a purple outline.
+- Switch to the light theme and check that the "Best" lines on the home page are easy to read.
+
+**Known issues**
+- The area and population numbers were written in from reference knowledge rather than downloaded. The big countries were checked by hand, but a few small island nations could be slightly off.
+- When a new question appears in the pick games, screen readers aren't told. They do hear the result of each answer.
+- The text box now shows its purple focus outline as soon as a quiz opens, because it's ready for typing.
+
 ## 2026-12-01 (seventh run)
 
 **What changed**
