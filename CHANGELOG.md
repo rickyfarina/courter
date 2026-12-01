@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-01 (fifth run)
+
+**What changed**
+- New game: **Flags**, in two versions, for the World and each of the five regions. The home page has a new Flags card with both.
+  - **Name the flag:** a flag appears at the top. Type its country, with no need to press Enter, and the country lights up green on the map, which glides there. Only the country of the flag on screen counts. **Skip** shows the answer in red and moves on. **Give up** ends the quiz.
+  - **Pick the flag:** the app names a country and outlines it on the map. Pick its flag from four choices. A wrong pick turns red, the right flag turns green, and the country counts as missed. On the World page the wrong choices come from the same continent, so it's harder. Look-alike flags (for example Chad and Romania) are never offered together. On a computer, keys 1 to 4 also pick.
+- All 197 flags are stored with the site (from the free flag-icons collection, MIT licence), so the quizzes work offline and show the same flags on every phone and computer.
+- Both flag games have the usual results card, best scores on the home page, Reset and a timer.
+- The automatic tests now also check every page for errors, play all the new flag pages to 100%, and check that all 197 flag pictures load.
+
+**What to try**
+- Open Flags → Europe from the home page and name a few flags. Try typing a different country's name on purpose: nothing happens until you type the right one.
+- Try "Niger" when the flag is Niger's. It waits a moment in case you meant Nigeria, just like the other quizzes.
+- Open Pick the flag → World and pick a wrong flag on purpose to see the red and green answer.
+
+**Known issues**
+- In Pick the flag, the top of the page (question, buttons and four flags) is quite tall. It fits on an iPhone 14 Pro, but the map would be squeezed on a smaller phone such as an iPhone SE.
+- In Name the flag, the text box shares its row with three buttons, so it's a bit narrow on a phone.
+- The flag pictures were checked to match the right countries by name, but not every one was looked at by eye.
+
 ## 2026-12-01 (fourth run)
 
 **What changed**

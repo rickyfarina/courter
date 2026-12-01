@@ -30,7 +30,7 @@ The user can reorder or add items at any time.
 ## New game modes
 - [x] **Place it:** the app names a country or state and you tap it on the map; wrong taps show the correct one
 - [x] **Hot and cold:** guess a country by name; each guess colors it from icy blue to red by distance to the hidden target, and the guess list is sorted by distance
-- [ ] **Flags:** add flag images (free, public-domain SVGs bundled locally, for example from the `flag-icons` npm package); a flag quiz (see the flag, type the country) and a reverse mode
+- [x] **Flags:** add flag images (free, public-domain SVGs bundled locally, for example from the `flag-icons` npm package); a flag quiz (see the flag, type the country) and a reverse mode
 - [ ] **Currencies:** add currency data; a quiz to type the country for a currency, or the reverse
 - [ ] **Learn mode:** flash a highlighted country and ask for its name (the reverse of the main quiz)
 - [ ] **Daily challenge:** one seeded puzzle per day (same for everyone), with a streak counter saved in `localStorage`
@@ -60,3 +60,7 @@ The user can reorder or add items at any time.
 - Hot and cold: the header is tall on phones because "Mystery country" takes its own row; it could share the row with the guess count.
 - Hot and cold: island countries never get "Borders it". Treating sea neighbours within ~150 km as close (or showing a direction arrow) would make island targets fairer.
 - Make the guess list on Hot and cold a proper list for screen readers (role="list" and announce each new guess's distance).
+- Flags: a "Flag → tap the map" version (the place-it mode with a flag instead of a name), as ROADMAP.md suggests.
+- Pick the flag: on short phones (iPhone SE) the header with four flag buttons is tall; a compact layout (flags in one row of four) could kick in below ~700 px of height.
+- Flags: a "tricky flags" practice set of look-alikes (Chad/Romania, Indonesia/Monaco, Ireland/Côte d'Ivoire, Netherlands/Luxembourg) shown side by side.
+- Name the flag: the small text box next to three buttons is tight on a 390 px phone; moving Skip/Give up/Reset to a second row would give the text box the full width.
