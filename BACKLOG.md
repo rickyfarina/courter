@@ -1,0 +1,48 @@
+# Courter backlog
+
+This is the working to-do list for the automated build agents. Each run takes the
+top unchecked items, builds and tests them, ticks them off, and adds new ideas at the bottom.
+The user can reorder or add items at any time.
+
+## Design direction
+- **Look and feel:** a modern, polished, game-like app. Use a dark theme by default, with a light theme too, and one bold accent color. Use smooth but quick animations (150–250 ms), large touch targets, and a clean sans-serif font (a free Google Font such as Inter or Outfit). The map is the hero and fills the screen on phones.
+- **Inspiration (don't copy):** globely.io is a hub of short daily geography games. Its ideas are worth learning from: a stats row (timer, streak, right/missed), a clear single question prompt, a "lock in" confirm step, distance bands from cold to hot, results screens, and streaks saved on the device. Courter must use its own names, colors, layout and branding, and must not recreate that site.
+- **Home page:** a grid of game cards, each with an icon, a one-line description, and your best score or streak.
+- **Everything static:** no server, no sign-up, works offline, mobile first (iPhone 14 Pro).
+
+## Core (from the first build, finish these first if they're missing)
+- [ ] Project builds into a GitHub Pages folder; home page links to every quiz
+- [ ] Country quizzes (6 regions) rebuilt and passing tests
+- [ ] US states quiz; US state capitals quiz
+- [ ] World capitals quizzes for every region
+- [ ] Shared data files (name, aliases, capital, region, and slots for flag and currency)
+
+## Design pass
+- [ ] Design tokens (colors, spacing, radius, font sizes) in one CSS file shared by every page
+- [ ] Dark and light themes with a toggle; respect the system setting
+- [ ] Redesigned home page with game cards and best scores
+- [ ] Results screen after finishing or giving up: time, score, missed list, share button (copy text to clipboard)
+- [ ] Taller default map on portrait phones; auto-zoom to a continent on the world quiz
+- [ ] Stroke-width scaling on every page (the world page already does it)
+- [ ] Polished found animation (pulse plus a color fill) and a satisfying completion animation
+- [ ] Use an inline SVG icon set; no emoji in the UI chrome
+
+## New game modes
+- [ ] **Place it:** the app names a country or state and you tap it on the map; wrong taps show the correct one
+- [ ] **Hot and cold:** guess a country by name; each guess colors it from icy blue to red by distance to the hidden target, and the guess list is sorted by distance
+- [ ] **Flags:** add flag images (free, public-domain SVGs bundled locally, for example from the `flag-icons` npm package); a flag quiz (see the flag, type the country) and a reverse mode
+- [ ] **Currencies:** add currency data; a quiz to type the country for a currency, or the reverse
+- [ ] **Learn mode:** flash a highlighted country and ask for its name (the reverse of the main quiz)
+- [ ] **Daily challenge:** one seeded puzzle per day (same for everyone), with a streak counter saved in `localStorage`
+- [ ] **Borders:** name all the neighbors of a given country
+- [ ] **Size compare:** which of two countries is bigger, by area or population
+
+## Quality
+- [ ] Best times and scores per quiz in `localStorage` (wrapped in try/catch)
+- [ ] Accessibility: keyboard play, visible focus, ARIA live announcements for found answers, color contrast checked
+- [ ] Installable as a home-screen app (PWA manifest plus an offline service worker)
+- [ ] Playwright regression tests cover every page and mode
+- [ ] Lighthouse mobile score of 90 or better
+
+## Ideas added by agents
+<!-- Agents: add new ideas here -->
