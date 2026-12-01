@@ -82,11 +82,33 @@
   .place .ask { display: flex; }
   .place #inp { display: none; }
   .hot { display: none; min-height: 20px; margin: var(--sp-2) 2px 0; font-size: var(--fs-sm); font-weight: 600; }
-  .place .hot { display: block; }
+  .place .hot, .hotcold .hot { display: block; }
   .hot .ico { display: inline-block; vertical-align: -.2em; margin-right: 4px; }
   .hot.good { color: var(--found); }
   .hot.bad { color: var(--miss); }
   .c.wrong { fill: var(--warn); }
+  /* hot and cold: guesses are coloured by distance band b0 (borders it) .. b5 (far away); colours live in courter.css */
+  .b0 { --gc: var(--h0); } .b1 { --gc: var(--h1); } .b2 { --gc: var(--h2); } .b3 { --gc: var(--h3); } .b4 { --gc: var(--h4); } .b5 { --gc: var(--h5); }
+  .c.g { fill: var(--gc); stroke: var(--gedge); }
+  .c.atoll.g { stroke: var(--gc); stroke-width: var(--asw, 3); }
+  .ring.g { stroke: var(--gc); stroke-dasharray: none; stroke-width: var(--rswf, 2); }
+  .hotcold .row { flex-wrap: wrap; }
+  .hotcold .ask { display: flex; flex: 1 1 100%; padding: 6px 12px; font-size: var(--fs-md); border-color: var(--line); }
+  .hotcold .ask .ico { width: 20px; height: 20px; color: var(--accent); }
+  .hotcold #inp { flex: 1 1 0; }
+  .hotcold .stats .bar i { background: linear-gradient(90deg, var(--h5), var(--h4), var(--h3), var(--h2), var(--h1)); }
+  .hotcold .list { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+  .hotcold .hint { margin-top: var(--sp-4); }
+  .grow { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 44px; padding: 6px var(--sp-3); text-align: left;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-md); color: var(--ink); }
+  .grow .sw { width: 18px; height: 18px; border-radius: 5px; flex: none; background: var(--gc); border: 1px solid var(--gedge); }
+  .grow .gn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .grow .gd { flex: none; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  .grow.new { border-color: var(--accent); animation: newrow .9s var(--ease); }
+  .grow.win .sw { background: var(--found); }
+  .grow.win .gd { color: var(--found); font-weight: 600; }
+  .grow.lost .sw { background: var(--miss); }
+  @keyframes newrow { from { background: color-mix(in srgb, var(--accent) 28%, var(--card)); } }
   .done { margin-top: 10px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
     font-size: 15px; display: none; }
   .done.on { display: block; }
@@ -152,16 +174,16 @@
   </div>
   <div class="hint" id="hint"></div>
   <div class="done" id="done"></div>
-  <div class="list" id="list"></div>
+  <div class="list" id="list" aria-label="Your guesses, closest first"></div>
 </div>
 <div class="res" id="res">
   <div class="rescard" role="dialog" aria-modal="true" aria-labelledby="res-h">
     <h2 id="res-h"></h2>
     <p class="res-sub" id="res-sub"></p>
     <div class="tiles">
-      <div class="tile"><b id="res-score"></b><span>Score</span></div>
+      <div class="tile"><b id="res-score"></b><span id="res-l1">Score</span></div>
       <div class="tile"><b id="res-time"></b><span>Time</span></div>
-      <div class="tile"><b id="res-pct"></b><span>Accuracy</span></div>
+      <div class="tile"><b id="res-pct"></b><span id="res-l3">Accuracy</span></div>
     </div>
     <p class="resbest" id="res-best"></p>
     <details class="resmiss" id="res-miss" open><summary id="res-miss-h"></summary><ul id="res-miss-list"></ul></details>
@@ -180,13 +202,16 @@ const svg = document.getElementById('svg');
 const inp = document.getElementById('inp');
 const W = DATA.W, H = DATA.H;
 const PLACE = DATA.mode === 'place';   // "place it on the map": the page names a place, you tap it
+const HOT = DATA.mode === 'hotcold';   // "hot and cold": guess countries by name; each is coloured by distance to a hidden one
 if (PLACE) document.body.classList.add('place');
+if (HOT) document.body.classList.add('hotcold');
 document.getElementById('title').textContent = DATA.heading;
 inp.placeholder = DATA.placeholder;
 // In the capitals quizzes the answer is the capital and `place` is its country or state.
 const tipText = it => it.place ? `${it.name} \u2014 ${it.place}` : it.name;
 document.getElementById('hint').textContent = DATA.hint;
 document.getElementById('tot').textContent = DATA.quiz.length;
+if (HOT) document.querySelector('.score').innerHTML = '<small>Guesses </small><span id="n">0</span>';
 
 // ---------- normalisation + matching ----------
 // Pasted in at build time from src/match.js (the single source of the matching rules).
@@ -235,7 +260,7 @@ function fitSize() {
   const cw = svg.clientWidth || 400, ih = window.innerHeight, iw = window.innerWidth;
   const natural = cw * H / W;
   let h = natural;
-  if (ih > iw && iw < 700) { const cap = .62 * ih; h = Math.min(Math.max(natural, .5 * ih), cap); }
+  if (ih > iw && iw < 700) { const cap = (HOT ? .42 : .62) * ih; h = Math.min(Math.max(natural, (HOT ? .38 : .5) * ih), cap); }
   svg.style.height = Math.round(h) + 'px';
   aspect = (svg.clientHeight || h) / (svg.clientWidth || cw);
 }
@@ -407,6 +432,7 @@ function showTip(txt) { tip.textContent = txt; tip.classList.add('on'); clearTim
 function tapCountry(t, e) {
   const it = byId[t.getAttribute && t.getAttribute('data-id')];
   if (PLACE && !over) return guess(it ? it.id : null, e && toSvg(e.clientX, e.clientY));
+  if (HOT) { if (it && (it.found || it.revealed || it.gd != null)) showTip(hotTip(it)); return; }
   if (it && (it.found || it.revealed)) showTip(tipText(it));
 }
 
@@ -444,6 +470,7 @@ function markFound(it) {
   if (!PLACE && count === items.length) finish();
 }
 function finish(gaveUp) {
+  if (HOT) return finishHot(gaveUp);
   over = true; stop(); inp.disabled = true; inp.blur();
   const secs = Math.floor((Date.now() - t0) / 1000);
   if (gaveUp) {
@@ -528,6 +555,7 @@ function showResults(n, secs, saved, delay) {
 function openResults() { clearTimeout(resT); resEl.classList.add('on'); againBtn.focus(); }
 function closeResults() { if (!resEl.classList.contains('on')) return; resEl.classList.remove('on'); giveBtn.focus(); }
 function shareText() {
+  if (lastRes.hot) return hotShareText();
   return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + items.length + ' in ' + fmt(lastRes.secs) + '\n' +
     (/^https?:/.test(location.href) ? location.href + '\n' : '');
 }
@@ -558,16 +586,17 @@ document.addEventListener('keydown', e => {
 });
 function reset() {
   stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
+  document.getElementById('res-miss').style.display = '';
   nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on');
   clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE ? 'Skip' : 'Give up'; clearTimeout(shareTimer);
   inp.disabled = false; inp.value = '';
   for (const it of items) {
-    it.found = it.revealed = false; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
+    it.found = it.revealed = false; it.gd = null; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
     if (it.ring) it.ring.setAttribute('class', 'ring');
     if (it.lbl) { it.lbl.remove(); it.lbl = null; }
   }
   document.getElementById('zfit').click();
-  if (PLACE) placeReset(); else inp.focus();
+  if (PLACE) placeReset(); else { if (HOT) hotReset(); inp.focus(); }
 }
 document.getElementById('reset').onclick = reset;
 document.getElementById('give').onclick = () => { if (over) openResults(); else { start(); finish(true); } };
@@ -593,9 +622,9 @@ function check(final) {
   }
   start(); markFound(hit);
 }
-inp.addEventListener('input', () => { if (inp.value.trim()) start(); check(false); });
+inp.addEventListener('input', () => { if (inp.value.trim()) start(); (HOT ? checkHot : check)(false); });
 inp.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { const before = count; check(true); if (count === before && inp.value) { inp.classList.add('bad'); setTimeout(() => inp.classList.remove('bad'), 300); } }
+  if (e.key === 'Enter') { const before = count; (HOT ? checkHot : check)(true); if (count === before && inp.value) { inp.classList.add('bad'); setTimeout(() => inp.classList.remove('bad'), 300); } }
 });
 // ---------- "place it on the map" mode ----------
 // The page names a place; you tap it. A wrong tap says how far off you were (km) and which
@@ -605,7 +634,7 @@ const MAX_TRIES = 3;
 let order = [], pos = 0, tries = 0, lastKm = null;
 const hotEl = document.getElementById('hot'), targetEl = document.getElementById('target');
 function current() { return over ? null : items[order[pos]] || null; }
-const ICON = { check: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', close: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>', arrowUp: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg>' };
+const ICON = { check: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', close: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>', arrowUp: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', thermometer: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>' };
 function hot(txt, cls, icon, deg) { hotEl.textContent = txt; if (icon) { hotEl.insertAdjacentHTML('afterbegin', ICON[icon]); const s = hotEl.firstChild; if (deg) s.style.transform = `rotate(${deg}deg)`; } hotEl.className = 'hot' + (cls ? ' ' + cls : ''); }
 function showTarget() { const t = current(); targetEl.textContent = t ? t.name : ''; }
 function placeReset() {
@@ -677,6 +706,168 @@ if (PLACE) {
     const t = current(); if (!t) return; start(); tries = MAX_TRIES - 1; guess(null, [-1e6, -1e6]);
   };
   placeReset();
+}
+
+// ---------- "hot and cold" mode ----------
+// A hidden country is picked at random. Each country you type is coloured by its border-to-border distance to it
+// (DATA.dist, worked out by the build) and added to a list sorted by distance. Guessing the hidden one wins.
+const BAND_WORD = ['Burning', 'Hot', 'Warm', 'Mild', 'Cool', 'Cold'];
+const BAND_EMOJI = ['🟥', '🟧', '🟧', '🟨', '🟦', '⬜'];   // share text only
+function bandOf(d) { return d === 0 ? 0 : d < 500 ? 1 : d < 1500 ? 2 : d < 3000 ? 3 : d < 6000 ? 4 : 5; }
+const NQ = items.length;
+items.forEach((it, i) => { it.idx = i; it.gd = null; });
+function distKm(a, b) {
+  if (a === b) return 0;
+  let i = a.idx, j = b.idx; if (i > j) [i, j] = [j, i];
+  return DATA.dist[i * NQ - i * (i + 1) / 2 + (j - i - 1)];
+}
+const kmText = d => d === 0 ? 'Borders it' : d.toLocaleString('en-US') + ' km';
+function hotTip(it) {
+  if (it.found) return it.name + ' — the mystery country';
+  if (it.revealed) return it.name + ' — the answer';
+  return it.name + ' — ' + kmText(it.gd);
+}
+let hotTarget = null, nGuess = 0, hotLog = [], hotRows = [], freshN = 0, freshT = 0;
+function hotBar() {
+  if (!HOT) return;
+  const ds = hotRows.filter(g => g.kind === 'guess').map(g => g.d);
+  const closeness = hotTarget && hotTarget.found ? 1 : ds.length ? Math.min(.95, 1 - Math.min(Math.min(...ds), 12000) / 12000) : 0;
+  bar.style.width = (closeness * 100) + '%';
+}
+function hotReset() {
+  hotTarget = items[Math.floor(Math.random() * items.length)];
+  nGuess = 0; hotLog = []; hotRows = []; freshN = 0; clearTimeout(freshT);
+  listEl.innerHTML = ''; hot(''); hotBar();
+}
+// zoom/pan so a place sits in the middle at a sensible size
+function viewOn(it) {
+  const w = Math.min(W / 2, Math.max(W / 12, 4 * Math.max(it.w, it.h / aspect)));
+  return clampXY(it.cx - w / 2, it.cy - w * aspect / 2, w);
+}
+function renderGuesses() {
+  const key = g => g.kind === 'guess' ? g.d : -1;
+  hotRows.sort((a, b) => key(a) - key(b) || a.n - b.n);
+  listEl.textContent = '';
+  for (const g of hotRows) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.id = g.it.id; b.dataset.km = g.d;
+    b.className = 'grow' + (g.kind === 'win' ? ' win' : g.kind === 'lost' ? ' lost' : ' b' + g.band) + (g.n === freshN && g.kind !== 'lost' ? ' new' : '');
+    const sw = document.createElement('i'); sw.className = 'sw';
+    const nm = document.createElement('span'); nm.className = 'gn'; nm.textContent = g.it.name;
+    const ds = document.createElement('span'); ds.className = 'gd'; ds.textContent = g.kind === 'win' ? 'Found it' : g.kind === 'lost' ? 'The answer' : kmText(g.d);
+    b.append(sw, nm, ds); listEl.append(b);
+  }
+}
+let hadFocusHot = false;
+listEl.addEventListener('pointerdown', e => { hadFocusHot = document.activeElement === inp; e.preventDefault(); });
+listEl.addEventListener('mousedown', e => e.preventDefault());       // keep the text input (and the phone keyboard) focused
+listEl.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.grow'); if (!HOT || !b) return;
+  const it = byId[b.dataset.id]; animateTo(viewOn(it)); pulse(it); showTip(hotTip(it));
+  if (hadFocusHot && !inp.disabled) inp.focus();
+  hadFocusHot = false;
+});
+function hotMsg(txt, band) {
+  hot(txt, '', 'thermometer'); const ic = hotEl.firstChild; if (ic && ic.style) ic.style.color = `var(--h${band})`;
+}
+function paint(it, band) {
+  for (const e of [it.el, it.ring]) if (e) { e.classList.remove('b0', 'b1', 'b2', 'b3', 'b4', 'b5'); e.classList.add('g', 'b' + band); }
+}
+function addGuess(it) {
+  const d = distKm(it, hotTarget), band = bandOf(d);
+  it.gd = d; paint(it, band); addLabel(it);
+  nGuess++; nEl.textContent = nGuess; hotLog.push(band);
+  hotRows.push({ it, d, band, n: nGuess, kind: 'guess' });
+  freshN = nGuess; clearTimeout(freshT);
+  freshT = setTimeout(() => { freshN = 0; const f = listEl.querySelector('.new'); if (f) f.classList.remove('new'); }, 1200);
+  renderGuesses(); hotBar();
+  pulse(it); showTip(hotTip(it));
+  hotMsg(band === 0 ? `${BAND_WORD[0]} — borders it` : `${BAND_WORD[band]} — ${d.toLocaleString('en-US')} km away`, band);
+}
+function winHot(it) {
+  it.found = true; it.gd = 0; it.el.classList.add('found'); if (it.ring) it.ring.classList.add('found');
+  pulse(it); addLabel(it); showTip(it.name);
+  nGuess++; nEl.textContent = nGuess; hotLog.push('w');
+  hotRows.push({ it, d: 0, n: nGuess, kind: 'win' }); freshN = nGuess;
+  renderGuesses(); hotBar();
+  hot(`Found it — ${it.name}`, 'good', 'check');
+  finish(false);
+}
+let pendHot = null;
+function checkHot(final) {
+  const v = norm(inp.value);
+  if (!v || over) return;
+  const hit = items.find(it => it.keys.includes(v));
+  if (!hit) return;
+  // same short-name wait as the other modes: Niger / Nigeria, Dominica / Dominican Republic
+  const longer = items.some(it => it.gd == null && it !== hit && it.keys.some(k => k.startsWith(v) && k !== v));
+  if (longer && !final) {
+    clearTimeout(pendHot);
+    pendHot = setTimeout(() => { if (norm(inp.value) === v) checkHot(true); }, 900);
+    return;
+  }
+  inp.value = '';
+  if (hit.gd != null) { pulse(hit); showTip(hotTip(hit) + ' (already guessed)'); return; }
+  start();
+  if (hit === hotTarget) winHot(hit); else addGuess(hit);
+}
+function bestGuess() { return hotRows.filter(g => g.kind === 'guess').reduce((m, g) => !m || g.d < m.d ? g : m, null); }
+function saveBestHot(n, secs, won) {
+  const old = readBest();
+  const oldBest = old && Number.isFinite(old.best) && old.best > 0 ? old.best : 0;
+  const oldTime = old && Number.isFinite(old.bestTime) ? old.bestTime : null;
+  const isNew = won && (!oldBest || n < oldBest || (n === oldBest && (oldTime === null || secs < oldTime)));
+  const rec = { best: isNew ? n : oldBest, total: items.length, bestTime: isNew ? secs : oldTime,
+    plays: (old && Number.isFinite(old.plays) ? old.plays : 0) + 1, last: new Date().toISOString() };
+  try { localStorage.setItem(BEST_KEY, JSON.stringify(rec)); } catch (e) {}
+  return { isNew, rec };
+}
+function finishHot(gaveUp) {
+  over = true; stop(); inp.disabled = true; inp.blur();
+  const secs = Math.floor((Date.now() - t0) / 1000), t = hotTarget;
+  if (gaveUp) {
+    t.revealed = true; t.el.classList.add('miss'); if (t.ring) t.ring.classList.add('miss');
+    pulse(t); addLabel(t); animateTo(viewOn(t));
+    hotRows.push({ it: t, d: 0, n: nGuess + 1, kind: 'lost' }); renderGuesses();
+    hot(`It was ${t.name}.`, 'bad', 'close');
+    doneEl.textContent = `The mystery country was ${t.name}. You made ${nGuess} ${nGuess === 1 ? 'guess' : 'guesses'}.`;
+  } else {
+    doneEl.textContent = `Found ${t.name} in ${nGuess} ${nGuess === 1 ? 'guess' : 'guesses'}, ${fmt(secs)}.`;
+  }
+  doneEl.classList.add('on');
+  giveBtn.textContent = 'Results';
+  const saved = saveBestHot(nGuess, secs, !gaveUp), near = bestGuess();
+  lastRes = { hot: true, won: !gaveUp, n: nGuess, secs };
+  document.getElementById('res-h').textContent = gaveUp ? 'Not this time' : 'Found it';
+  document.getElementById('res-sub').textContent = gaveUp ? `The mystery country was ${t.name}.` : `${t.name} — ${DATA.heading}`;
+  document.getElementById('res-l1').textContent = 'Guesses'; document.getElementById('res-score').textContent = nGuess;
+  document.getElementById('res-time').textContent = fmt(secs);
+  document.getElementById('res-l3').textContent = 'Closest'; document.getElementById('res-pct').textContent = near ? kmText(near.d) : '—';
+  const r = saved.rec, bestEl = document.getElementById('res-best');
+  bestEl.classList.toggle('new', saved.isNew);
+  bestEl.textContent = saved.isNew ? 'New best!' : r.best > 0 ? `Best: ${r.best} ${r.best === 1 ? 'guess' : 'guesses'}${r.bestTime != null ? ' in ' + fmt(r.bestTime) : ''}` : '';
+  document.getElementById('res-miss').style.display = 'none';
+  shareBtn.textContent = 'Share';
+  clearTimeout(resT); resT = setTimeout(openResults, REDUCED ? 0 : 700);
+}
+function hotShareText() {
+  const sq = hotLog.map(b => b === 'w' ? '🟩' : BAND_EMOJI[b]), rows = [];
+  for (let i = 0; i < sq.length; i += 10) rows.push(sq.slice(i, i + 10).join(''));
+  return 'Courter — Hot and cold\n' + (lastRes.won ? `Found in ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'} (${fmt(lastRes.secs)})` : `Gave up after ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'} (${fmt(lastRes.secs)})`) +
+    '\n' + rows.join('\n') + '\n' + (/^https?:/.test(location.href) ? location.href + '\n' : '');
+}
+if (HOT) {
+  const ask = document.getElementById('ask'); ask.querySelector('span').innerHTML = ICON.thermometer; targetEl.textContent = 'Mystery country';
+  document.getElementById('hint').parentNode.append(document.getElementById('hint'));   // the hint goes below the guess list
+  hotReset();
+  // used by the tests: read or choose the hidden country (re-colours guesses already made)
+  window.courterTest = {
+    targetId: () => hotTarget.id,
+    setTarget: id => {
+      hotTarget = byId[id];
+      for (const g of hotRows) if (g.kind === 'guess') { g.d = distKm(g.it, hotTarget); g.band = bandOf(g.d); g.it.gd = g.d; paint(g.it, g.band); }
+      renderGuesses(); hotBar();
+    },
+  };
 }
 
 relayout(true);

@@ -114,7 +114,7 @@ function usGeometry(R, ids) {
 // Turn kept polygons into one SVG path per quiz place plus one gray "context" path for everything else.
 function finishGeometry(kept, quizIds, proj, W, H) {
   const pathGen = d3.geoPath(proj).digits(1);
-  const shapes = {}, context = [];
+  const shapes = {}, context = [], geoms = {};
   for (const k of kept) {
     const d = pathGen(k.geom);
     if (!d) continue;
@@ -127,9 +127,71 @@ function finishGeometry(kept, quizIds, proj, W, H) {
       const g = d3.geoCentroid(k.geom);
       s.lon = +g[0].toFixed(2); s.lat = +g[1].toFixed(2);
       shapes[k.id] = s;
+      geoms[k.id] = k.geom;   // the real-world polygons behind the drawn shape (used for border distances)
     }
   }
-  return { W, H, shapes, context: context.join('') };
+  return { W, H, shapes, geoms, context: context.join('') };
+}
+
+
+// ---------- border-to-border distances (hot and cold mode) ----------
+// distance(a, b) = shortest great-circle distance between any border point of a and any border point of b,
+// in km. Each country is its drawn polygons' vertices as unit vectors on the sphere, thinned to an even
+// spacing. A coarse set (<= 300 points) gives every pair a first answer; pairs that could be nearer than
+// REFINE_KM are measured again with the dense set. Pairs <= TOUCH_KM apart count as 0 ("borders it").
+const EARTH_KM = 6371, TOUCH_KM = 25, REFINE_KM = 6500, COARSE_MAX = 300, FINE_MAX = 1600;
+function ringVectors(geom) {       // [[ [x,y,z]... ] per ring]
+  const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+  return polys.flatMap(p => p.map(ring => ring.map(([lo, la]) => {
+    const l = lo * Math.PI / 180, f = la * Math.PI / 180, c = Math.cos(f);
+    return [c * Math.cos(l), c * Math.sin(l), Math.sin(f)];
+  })));
+}
+function thinRings(rings, minKm) {
+  const cosMin = Math.cos(minKm / EARTH_KM), out = [];
+  for (const ring of rings) {
+    let last = null;
+    for (const v of ring) if (!last || last[0] * v[0] + last[1] * v[1] + last[2] * v[2] < cosMin) { out.push(v); last = v; }
+  }
+  return out;
+}
+const flat3 = pts => { const a = new Float64Array(pts.length * 3); pts.forEach((v, i) => a.set(v, i * 3)); return a; };
+function maxDot(A, B) {
+  let best = -2;
+  for (let i = 0; i < A.length; i += 3) {
+    const x = A[i], y = A[i + 1], z = A[i + 2];
+    for (let j = 0; j < B.length; j += 3) { const d = x * B[j] + y * B[j + 1] + z * B[j + 2]; if (d > best) best = d; }
+  }
+  return best;
+}
+const dotToKm = d => Math.acos(Math.max(-1, Math.min(1, d))) * EARTH_KM;
+function borderDistances(geoms, ids) {
+  const C = ids.map(id => {
+    const rings = ringVectors(geoms[id]);
+    let fine = [], sp = 6;
+    do { fine = thinRings(rings, sp); sp *= 1.4; } while (fine.length > FINE_MAX);
+    const step = Math.max(1, Math.ceil(fine.length / COARSE_MAX));
+    const coarse = fine.filter((_, i) => i % step === 0);
+    const F = flat3(fine), K = flat3(coarse);
+    // slack: how far any dense point is from its nearest coarse point (the coarse distance can be too long by this much)
+    let slack = 0;
+    for (let i = 0; i < F.length; i += 3) slack = Math.max(slack, dotToKm(maxDot(F.subarray(i, i + 3), K)));
+    // centroid + radius for a cheap lower bound
+    let cx = 0, cy = 0, cz = 0; for (const v of coarse) { cx += v[0]; cy += v[1]; cz += v[2]; }
+    const n = Math.hypot(cx, cy, cz) || 1; cx /= n; cy /= n; cz /= n;
+    let r = 0; for (const v of coarse) r = Math.max(r, dotToKm(v[0] * cx + v[1] * cy + v[2] * cz));
+    return { F, K, slack, c: [cx, cy, cz], r };
+  });
+  const n = ids.length, out = new Array(n * (n - 1) / 2);
+  let k = 0, refined = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = C[i], b = C[j];
+    let d = dotToKm(maxDot(a.K, b.K));
+    const lower = Math.max(0, dotToKm(a.c[0] * b.c[0] + a.c[1] * b.c[1] + a.c[2] * b.c[2]) - a.r - b.r, d - a.slack - b.slack);
+    if (lower < REFINE_KM && (a.F.length > a.K.length || b.F.length > b.K.length)) { d = Math.min(d, dotToKm(maxDot(a.F, b.F))); refined++; }
+    out[k++] = d <= TOUCH_KM ? 0 : Math.round(d / 10) * 10;
+  }
+  return { tri: out, refined };
 }
 
 // ---------- step 3+4: data + shapes -> page ----------
@@ -138,6 +200,7 @@ const MODES = {
   names: { answer: e => e.name, aliases: e => e.aliases },        // type the country/state name
   capitals: { answer: e => e.capital, aliases: e => e.capitalAliases }, // type the capital
   place: { answer: e => e.name, aliases: () => [] },              // the page names a place; tap it on the map
+  hotcold: { answer: e => e.name, aliases: e => e.aliases },      // world only: guess countries by name, each is coloured by distance to a hidden one
 };
 
 function pageMeta(key, mode) {
@@ -165,15 +228,22 @@ function pageMeta(key, mode) {
     placeholder: '', noun: isUS ? 'states' : 'countries',
     hint: `Tap the ${thing} named at the top. A wrong tap tells you how far off you were and which way to go, plus warmer or colder than your last tap. After 3 wrong taps the answer is shown in red. Drag to pan; pinch or use + / \u2212 to zoom (double-tap zoom is off here, because every tap is a guess). ${R.note || ''}`.trim(),
   };
+  if (mode === 'hotcold') return {
+    file: 'world-hotcold.html',
+    title: 'Hot and Cold Country Game',
+    heading: 'World \u2014 Hot and Cold',
+    placeholder: 'Guess a country\u2026', noun: 'countries',
+    hint: `A mystery country is hiding on the map. Type a country's full name to guess it. Each guess is coloured by how far it is from the mystery country, measured between the nearest borders: deep red means it shares a border, then orange, then yellow, then blue, and icy blue means the other side of the world. The list shows your guesses, closest first, and tapping a row shows that country on the map. Find the mystery country in as few guesses as you can. Give up shows the answer. ${zoom} Full names are required (St. is fine for Saint).`,
+  };
   throw new Error('unknown mode ' + mode);
 }
 
-function buildPage(key, geo, entries, mode) {
+function buildPage(key, geo, entries, mode, dist) {
   const R = REGIONS[key], M = MODES[mode], meta = pageMeta(key, mode);
   const missing = entries.filter(e => !geo.shapes[e.id]).map(e => e.name);
   if (missing.length) throw new Error(`${key}: no map shape for ${missing.join(', ')}`);
 
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: mode === 'names' ? '' : e.name, ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: mode === 'names' || mode === 'hotcold' ? '' : e.name, ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
   const seen = {};
@@ -187,6 +257,9 @@ function buildPage(key, geo, entries, mode) {
     tinyArea: R.tinyArea || 0, noLabel: R.noLabel || [], tinyDim: R.tinyDim || 22, maxZoom: R.maxZoom || 14,
     dynLabels: !!R.dynLabels, conts: key === 'world', atolls: R.atolls || [], context: geo.context, quiz,
   };
+  // Hot and cold: border distances in km (rounded to 10; 0 = borders it) for each pair i < j in quiz order,
+  // row by row: index of (i, j) is i * n - i * (i + 1) / 2 + (j - i - 1).
+  if (mode === 'hotcold') data.dist = dist;
   const html = withTheme(TEMPLATE)
     .replace('__TITLE__', () => meta.title)
     .replace('__NORM__', () => norm.toString())
@@ -200,13 +273,21 @@ function buildMap(key) {
   const R = REGIONS[key], entries = entriesFor(key), ids = entries.map(e => e.id);
   if (new Set(ids).size !== ids.length) throw new Error(`${key}: duplicate ids`);
   const geo = key === 'us' ? usGeometry(R, ids) : countryGeometry(R, ids);
-  return Object.keys(MODES).map(mode => buildPage(key, geo, entries, mode));
+  let dist = null;
+  return Object.keys(MODES).filter(m => m !== 'hotcold' || key === 'world').map(mode => {
+    if (mode === 'hotcold' && !dist) {
+      const t0 = Date.now(); dist = borderDistances(geo.geoms, ids);
+      console.log(`border distances: ${ids.length} countries, ${dist.refined} refined pairs, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      dist = dist.tri;
+    }
+    return buildPage(key, geo, entries, mode, dist);
+  });
 }
 
 // ---------- home page ----------
 function buildIndex(pages) {
   const noun = p => p.mode === 'capitals' ? 'capitals' : p.key === 'us' ? 'states' : 'countries';
-  const link = p => `<a class="rb${p.key === 'world' ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}">` +
+  const link = p => `<a class="rb${p.key === 'world' ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}"${p.mode === 'hotcold' ? ' data-lower="1"' : ''}>` +
     `<span class="rl">${p.label}</span><span class="rs">${p.count} ${noun(p)}</span></a>`;
   const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states' })[p.mode] : REGIONS[p.key].title;
   const order = ['world', ...COUNTRY_REGIONS];
@@ -215,7 +296,8 @@ function buildIndex(pages) {
     .replace('__COUNTRIES__', () => group('names', order))
     .replace('__CAPITALS__', () => group('capitals', order))
     .replace('__US__', () => group('names', ['us']) + '\n      ' + group('capitals', ['us']))
-    .replace('__PLACE__', () => group('place', [...order, 'us']));
+    .replace('__PLACE__', () => group('place', [...order, 'us']))
+    .replace('__HOTCOLD__', () => group('hotcold', ['world']));
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');
 }

@@ -10,6 +10,8 @@
 //      even after waiting and pressing Enter;
 //   4. on a few pages, checks the ~900 ms wait for names that are the start of a longer name (Niger / Nigeria).
 // The "place it" pages get their own check: tapping each target in turn must reach 100%.
+// The "hot and cold" page (world-hotcold.html) gets its own check too: every other country is typed as a guess
+// (counted, sorted by distance, band colour), then the hidden country wins; Reset and Give up are checked after.
 const fs = require('fs');
 const path = require('path');
 const { chromium, devices } = require('playwright');
@@ -245,6 +247,105 @@ async function testPlacePage(page, file, fails) {
   return `${total} targets placed`;
 }
 
+// Hot and cold: every other country is typed as a guess (sorted list, band colour, distance), then the target wins.
+async function testHotColdPage(page, file, fails) {
+  const data = await page.evaluate(() => DATA);
+  const n = data.quiz.length, inp = page.locator('#inp');
+  const target = data.quiz.find(q => q.name === 'Brazil'), ti = data.quiz.indexOf(target);
+  const km = (i, j) => { if (i === j) return 0; if (i > j) [i, j] = [j, i]; return data.dist[i * n - i * (i + 1) / 2 + (j - i - 1)]; };
+  const band = d => d === 0 ? 0 : d < 500 ? 1 : d < 1500 ? 2 : d < 3000 ? 3 : d < 6000 ? 4 : 5;
+  const dlg = page.locator('[role=dialog]');
+  if (data.dist.length !== n * (n - 1) / 2) fails.push(`${file}: dist has ${data.dist.length} entries, expected ${n * (n - 1) / 2}`);
+  if (!(await page.evaluate(() => typeof courterTest.targetId() === 'string'))) fails.push(`${file}: courterTest.targetId missing`);
+  await page.evaluate(id => courterTest.setTarget(id), target.id);
+  if ((await page.evaluate(() => courterTest.targetId())) !== target.id) fails.push(`${file}: setTarget did not stick`);
+  if (!/Mystery country/.test(await page.locator('#ask').textContent()) || (await page.locator('#ask').textContent()).includes('Brazil')) fails.push(`${file}: #ask should say Mystery country and not name it`);
+  const clear = () => page.evaluate(() => { inp.value = ''; clearTimeout(pendHot); });
+  const typeIt = async name => { await inp.click(); await page.keyboard.type(name); };
+
+  // every other country, in quiz order
+  let guesses = 0;
+  const bandsSeen = new Set();
+  for (let i = 0; i < n; i++) {
+    if (i === ti) continue;
+    const q = data.quiz[i];
+    await typeIt(q.name);
+    try { await page.waitForFunction(id => byId[id].gd != null, q.id, { timeout: 1800 }); } catch { /* reported below */ }
+    await clear();
+    const st = await page.evaluate(id => ({
+      n: Number(document.getElementById('n').textContent), rows: [...document.querySelectorAll('#list .grow')].map(r => Number(r.dataset.km)),
+      cls: byId[id].el.getAttribute('class'), gd: byId[id].gd, found: byId[id].found, ids: [...document.querySelectorAll('#list .grow')].map(r => r.dataset.id),
+    }), q.id);
+    guesses++;
+    const d = km(i, ti), b = band(d);
+    bandsSeen.add(b);
+    if (st.gd !== d) { fails.push(`${file}: "${q.name}" was not counted as a guess (gd=${st.gd}, expected ${d})`); break; }
+    if (st.n !== guesses || st.rows.length !== guesses) fails.push(`${file}: after "${q.name}" count=${st.n}, rows=${st.rows.length}, expected ${guesses}`);
+    if (!st.cls.split(' ').includes('b' + b) || !st.cls.split(' ').includes('g')) fails.push(`${file}: "${q.name}" has class "${st.cls}", expected band b${b}`);
+    if (st.found) fails.push(`${file}: "${q.name}" is marked found`);
+    if (!st.ids.includes(q.id)) fails.push(`${file}: "${q.name}" missing from the guess list`);
+    for (let r = 1; r < st.rows.length; r++) if (st.rows[r] < st.rows[r - 1]) { fails.push(`${file}: guess list not sorted after "${q.name}"`); break; }
+    if (fails.length > 12) break;
+  }
+  if (bandsSeen.size !== 6) fails.push(`${file}: only bands ${[...bandsSeen].sort().join(',')} appeared across all guesses`);
+  if (await dlg.isVisible()) fails.push(`${file}: results opened before the target was guessed`);
+
+  // re-typing a guessed country adds nothing; the first one tapped on the list zooms the map; rows are 44 px tall
+  await typeIt('France'); await page.waitForTimeout(150); await clear();
+  if (Number(await page.locator('#n').textContent()) !== guesses) fails.push(`${file}: re-typing a guessed country changed the count`);
+  if (!/already guessed/.test(await page.locator('#tip').textContent())) fails.push(`${file}: re-typing a guessed country gave no tip`);
+  const row = page.locator('#list .grow').first();
+  const rh = (await row.boundingBox()).height;
+  if (rh < 44) fails.push(`${file}: guess row is ${rh}px tall`);
+  const w0 = await page.evaluate(() => view.w);
+  await row.scrollIntoViewIfNeeded(); await row.click(); await page.waitForTimeout(500);
+  if (!((await page.evaluate(() => view.w)) < w0 - 1)) fails.push(`${file}: tapping a guess row did not zoom the map`);
+
+  // the target itself wins
+  await typeIt('Brazil');
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  const win = await page.evaluate(() => ({ found: byId[courterTest.targetId()].found, cls: byId[courterTest.targetId()].el.getAttribute('class'), n: document.getElementById('n').textContent, done: document.getElementById('done').textContent }));
+  if (!win.found || !/\bfound\b/.test(win.cls)) fails.push(`${file}: Brazil did not win (${win.cls})`);
+  if (win.n !== String(n) || !new RegExp(`^Found Brazil in ${n} guesses`).test(win.done)) fails.push(`${file}: win state wrong: n=${win.n}, "${win.done}"`);
+  if (!(await dlg.isVisible())) fails.push(`${file}: results card did not open after the win`);
+  else {
+    const t = await dlg.textContent();
+    if (!t.includes('Found it') || !t.includes('Guesses') || !t.includes(String(n))) fails.push(`${file}: results text off: "${t.slice(0, 100)}"`);
+  }
+  const rec = JSON.parse(await page.evaluate(() => localStorage.getItem('courter:best:world-hotcold')) || 'null');
+  if (!rec || rec.best !== n || rec.plays !== 1) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  if ((await page.locator('#list .grow').first().getAttribute('data-id')) !== target.id) fails.push(`${file}: the target is not the first row after winning`);
+  await page.keyboard.press('Escape');
+
+  // Reset starts a new puzzle; names that must not match add no guess; Give up reveals the target
+  await page.click('#reset');
+  if (await dlg.isVisible()) fails.push(`${file}: results still open after Reset`);
+  if (Number(await page.locator('#n').textContent()) !== 0 || await page.locator('#list .grow').count()) fails.push(`${file}: Reset did not clear guesses`);
+  await page.evaluate(id => courterTest.setTarget(id), target.id);
+  const negatives = MUST_NOT_MATCH.countries;
+  for (const bad of negatives) {
+    await typeIt(bad);
+    await page.waitForTimeout(1050);
+    await page.keyboard.press('Enter');
+    if (Number(await page.locator('#n').textContent()) !== 0) { fails.push(`${file}: "${bad}" wrongly counted as a guess`); await page.click('#reset'); await page.evaluate(id => courterTest.setTarget(id), target.id); }
+    await clear();
+  }
+  // one alias, one valid guess, then give up
+  await typeIt('Argentina'); await page.waitForTimeout(200); await clear();
+  if (Number(await page.locator('#n').textContent()) !== 1) fails.push(`${file}: Argentina after Reset was not a guess`);
+  await page.click('#give');
+  const gu = await page.evaluate(() => ({ cls: byId[courterTest.targetId()].el.getAttribute('class'), revealed: byId[courterTest.targetId()].revealed, tid: courterTest.targetId() }));
+  if (!gu.revealed || !/\bmiss\b/.test(gu.cls) || gu.tid !== target.id) fails.push(`${file}: Give up did not reveal the target (${gu.cls})`);
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (!(await dlg.isVisible()) || !(await dlg.textContent()).includes('The mystery country was Brazil')) fails.push(`${file}: give-up results do not show the answer`);
+  const rec2 = JSON.parse(await page.evaluate(() => localStorage.getItem('courter:best:world-hotcold')));
+  if (rec2.best !== n || rec2.plays !== 2) fails.push(`${file}: give up changed best or plays wrong: ${JSON.stringify(rec2)}`);
+  const share = await page.evaluate(() => shareText());
+  if (!/^Courter — Hot and cold\nGave up after 1 guess/.test(share) || !/[🟥-🟨🟦⬜]/u.test(share)) fails.push(`${file}: share text off: ${JSON.stringify(share)}`);
+  await page.keyboard.press('Escape');
+  return `${guesses + 1} guesses typed, ${negatives.length} must-not-match`;
+}
+
 (async () => {
   const filters = process.argv.slice(2);
   if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
@@ -303,7 +404,7 @@ async function testPlacePage(page, file, fails) {
     let summary;
     try {
       const mode = await page.evaluate(() => DATA.mode);
-      summary = mode === 'place' ? await testPlacePage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : await testTypingPage(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);

@@ -104,6 +104,16 @@
       __PLACE__
       </div>
     </section>
+
+    <section class="game" aria-labelledby="g5">
+      <div class="ghead">
+        <div class="gicon">__ICON_thermometer__</div>
+        <div><h2 id="g5">Hot and cold</h2><p class="gdesc">Find the mystery country. Each guess tells you how close you are.</p></div>
+      </div>
+      <div class="btns">
+      __HOTCOLD__
+      </div>
+    </section>
   </main>
 
   <footer>Everything runs in your browser and nothing is sent anywhere. Best scores are saved only on this device.</footer>
@@ -118,6 +128,10 @@
     try { rec = JSON.parse(localStorage.getItem('courter:best:' + a.getAttribute('data-slug'))); } catch (e) { rec = null; }
     if (!rec || typeof rec !== 'object') continue;
     var sub = a.querySelector('.rs'), best = Number(rec.best), total = Number(rec.total) || Number(a.getAttribute('data-total'));
+    if (a.hasAttribute('data-lower')) {   // fewer is better (hot and cold: best = fewest guesses)
+      if (best > 0) { sub.innerHTML = CHECK + '<span>Best ' + best + (best === 1 ? ' guess' : ' guesses') + '</span>'; a.classList.add('done'); done++; }
+      continue;
+    }
     if (rec.bestTime != null && isFinite(Number(rec.bestTime))) {
       var t = Math.round(Number(rec.bestTime)), s = t % 60;
       sub.innerHTML = CHECK + '<span>Best ' + Math.floor(t / 60) + ':' + (s < 10 ? '0' : '') + s + '</span>';
