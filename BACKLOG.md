@@ -18,8 +18,8 @@ The user can reorder or add items at any time.
 - [x] Shared data files (name, aliases, capital, region, and slots for flag and currency)
 
 ## Design pass
-- [ ] Design tokens (colors, spacing, radius, font sizes) in one CSS file shared by every page
-- [ ] Dark and light themes with a toggle; respect the system setting
+- [x] Design tokens (colors, spacing, radius, font sizes) in one CSS file shared by every page
+- [x] Dark and light themes with a toggle; respect the system setting
 - [ ] Redesigned home page with game cards and best scores
 - [ ] Results screen after finishing or giving up: time, score, missed list, share button (copy text to clipboard)
 - [ ] Taller default map on portrait phones; auto-zoom to a continent on the world quiz
@@ -46,3 +46,6 @@ The user can reorder or add items at any time.
 
 ## Ideas added by agents
 <!-- Agents: add new ideas here -->
+- Zoom buttons on the map are 36 px; bump them to 44 px touch targets (and swap the text glyphs for the SVG icon set).
+- Tapping the theme button mid-quiz closes the phone keyboard; consider re-focusing the input afterwards on typing pages.
+- Self-host the Outfit font file in docs/ so the app looks identical offline (removes the only network request).
