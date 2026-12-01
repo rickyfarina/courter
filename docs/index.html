@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Courter — Geography Map Quizzes</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #ffffff; --ink: #1b2430; --muted: #6b7686; --line: #dde2e9; --accent: #2b6cb0; --found: #2f9e6e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12161c; --card: #1a2029; --ink: #e8ecf1; --muted: #8e99a8; --line: #2a323d; --accent: #6aa7e8; --found: #3dbb87; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 26px; margin: 4px 0 4px; letter-spacing: -.02em; }
+  .sub { color: var(--muted); margin: 0 0 22px; font-size: 15px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 24px 0 8px; font-weight: 650; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  .card { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 52px;
+    padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    color: var(--ink); text-decoration: none; font-size: 16px; }
+  .card:active { transform: scale(.98); }
+  .card b { font-weight: 600; }
+  .card span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .card:hover { border-color: var(--accent); }
+  .note { color: var(--muted); font-size: 14px; margin: -2px 0 10px; }
+  footer { margin-top: 32px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Courter</h1>
+  <p class="sub">Map quizzes. Type a name and it lights up on the map.</p>
+
+  <h2>Countries</h2>
+  <div class="grid">
+      <a class="card" href="world.html"><b>World</b><span>197</span></a>
+      <a class="card" href="western.html"><b>Western Hemisphere</b><span>35</span></a>
+      <a class="card" href="africa.html"><b>Africa</b><span>54</span></a>
+      <a class="card" href="europe.html"><b>Europe</b><span>45</span></a>
+      <a class="card" href="asia.html"><b>Asia</b><span>49</span></a>
+      <a class="card" href="oceania.html"><b>Oceania</b><span>14</span></a>
+  </div>
+
+  <h2>World capitals</h2>
+  <div class="grid">
+      <a class="card" href="world-capitals.html"><b>World</b><span>197</span></a>
+      <a class="card" href="western-capitals.html"><b>Western Hemisphere</b><span>35</span></a>
+      <a class="card" href="africa-capitals.html"><b>Africa</b><span>54</span></a>
+      <a class="card" href="europe-capitals.html"><b>Europe</b><span>45</span></a>
+      <a class="card" href="asia-capitals.html"><b>Asia</b><span>49</span></a>
+      <a class="card" href="oceania-capitals.html"><b>Oceania</b><span>14</span></a>
+  </div>
+
+  <h2>United States</h2>
+  <div class="grid">
+      <a class="card" href="us-states.html"><b>States</b><span>50</span></a>
+      <a class="card" href="us-capitals.html"><b>State capitals</b><span>50</span></a>
+  </div>
+
+  <h2>Place it on the map</h2>
+  <p class="note">The quiz names a place and you tap it. Wrong taps get a hot-or-cold hint.</p>
+  <div class="grid">
+      <a class="card" href="world-place.html"><b>World</b><span>197</span></a>
+      <a class="card" href="western-place.html"><b>Western Hemisphere</b><span>35</span></a>
+      <a class="card" href="africa-place.html"><b>Africa</b><span>54</span></a>
+      <a class="card" href="europe-place.html"><b>Europe</b><span>45</span></a>
+      <a class="card" href="asia-place.html"><b>Asia</b><span>49</span></a>
+      <a class="card" href="oceania-place.html"><b>Oceania</b><span>14</span></a>
+      <a class="card" href="us-place.html"><b>US states</b><span>50</span></a>
+  </div>
+
+  <footer>Numbers show how many answers each quiz has. Everything runs in your browser; nothing is sent anywhere.</footer>
+</div>
+</body>
+</html>
