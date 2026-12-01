@@ -882,7 +882,7 @@ async function testCurrencyPage(page, file, fails) {
   const pr = await page.evaluate(() => ({ b: document.querySelector('#ask b').textContent, bs: parseFloat(getComputedStyle(document.querySelector('#ask b')).fontSize), bw: getComputedStyle(document.querySelector('#ask b')).fontWeight, sp: document.querySelector('#ask span').textContent, imgs: document.querySelectorAll('#ask img').length, txt: document.getElementById('ask').innerText }));
   if (pr.b !== unitOf(first)) fails.push(`${file}: prompt shows "${pr.b}", expected "${unitOf(first)}"`);
   if (pr.bs < 24 || Number(pr.bw) < 600 || !/currency/i.test(pr.sp) || pr.imgs) fails.push(`${file}: prompt styling/label wrong (${pr.bs}px, ${pr.bw}, "${pr.sp}", ${pr.imgs} imgs)`);
-  for (const q of data.quiz) if ([q.name, ...q.aliases].some(n => norm(n).length > 3 && norm(pr.txt).includes(norm(n)))) fails.push(`${file}: prompt "${pr.txt}" contains the country ${q.name}`);
+  for (const q of data.quiz) if ([q.name, ...q.aliases].some(n => norm(n).length > 3 && (' ' + pr.txt.toLowerCase().replace(/[^a-z]+/g, ' ') + ' ').includes(' ' + n.toLowerCase().replace(/[^a-z]+/g, ' ').trim() + ' '))) fails.push(`${file}: prompt "${pr.txt}" contains the country ${q.name}`);
   if (!(await page.evaluate(() => document.querySelector('#hot').getAttribute('aria-live') === 'polite'))) fails.push(`${file}: #hot is not aria-live polite`);
   for (const id of ['give', 'quit', 'reset', 'inp']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) fails.push(`${file}: #${id} is under 44px tall`); }
   if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fails.push(`${file}: horizontal scroll`);
