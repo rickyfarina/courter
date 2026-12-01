@@ -201,6 +201,7 @@ const MODES = {
   capitals: { answer: e => e.capital, aliases: e => e.capitalAliases }, // type the capital
   place: { answer: e => e.name, aliases: () => [] },              // the page names a place; tap it on the map
   hotcold: { answer: e => e.name, aliases: e => e.aliases },      // world only: guess countries by name, each is coloured by distance to a hidden one
+  daily: { answer: e => e.name, aliases: e => e.aliases },        // world only: hot and cold with one seeded mystery country per day (docs/daily.html)
   flags: { answer: e => e.name, aliases: e => e.aliases },        // countries only: the page shows a flag, you type its country
   flagpick: { answer: e => e.name, aliases: () => [] },           // countries only: the page names a country (highlighted on the map), you pick its flag from 4
   currency: { answer: e => e.name, aliases: e => e.aliases },     // countries only: the page shows a currency unit as text, you type the country that uses it
@@ -275,6 +276,13 @@ function pageMeta(key, mode) {
     placeholder: 'Guess a country\u2026', noun: 'countries',
     hint: `A mystery country is hiding on the map. Type a country's full name to guess it. Each guess is coloured by how far it is from the mystery country, measured between the nearest borders: deep red means it shares a border, then orange, then yellow, then blue, and icy blue means the other side of the world. The list shows your guesses, closest first, and tapping a row shows that country on the map. Find the mystery country in as few guesses as you can. Give up shows the answer. ${zoom} Full names are required (St. is fine for Saint).`,
   };
+  if (mode === 'daily') return {
+    file: 'daily.html',
+    title: 'Daily Country Challenge',
+    heading: 'Daily Challenge',
+    placeholder: 'Guess a country\u2026', noun: 'countries',
+    hint: `One mystery country a day, the same for everyone. Type a country's full name to guess it. Each guess is coloured by how far it is from the mystery country, measured between the nearest borders: deep red means it shares a border, then orange, then yellow, then blue, and icy blue means the other side of the world. The list shows your guesses, closest first. Once you find it or give up, today's puzzle is locked until tomorrow. Solve it on consecutive days to build a streak; giving up or missing a day resets it. ${zoom} Full names are required (St. is fine for Saint).`,
+  };
   throw new Error('unknown mode ' + mode);
 }
 
@@ -287,7 +295,7 @@ function buildPage(key, geo, entries, mode, dist) {
   // draws every country; the others carry ask: false and never count.
   const unitCount = {};
   for (const e of entries) unitCount[e.currencyUnit] = (unitCount[e.currencyUnit] || 0) + 1;
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'flags', 'flagpick', 'learn', 'currency', 'currpick'].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' ? { flag: e.flag } : {}),
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'daily', 'flags', 'flagpick', 'learn', 'currency', 'currpick'].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' ? { flag: e.flag } : {}),
     ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currency' ? { ask: unitCount[e.currencyUnit] === 1 } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
@@ -306,7 +314,7 @@ function buildPage(key, geo, entries, mode, dist) {
   };
   // Hot and cold: border distances in km (rounded to 10; 0 = borders it) for each pair i < j in quiz order,
   // row by row: index of (i, j) is i * n - i * (i + 1) / 2 + (j - i - 1).
-  if (mode === 'hotcold') data.dist = dist;
+  if (mode === 'hotcold' || mode === 'daily') data.dist = dist;
   const html = withTheme(TEMPLATE)
     .replace('__TITLE__', () => meta.title)
     .replace('__NORM__', () => norm.toString())
@@ -321,8 +329,8 @@ function buildMap(key) {
   if (new Set(ids).size !== ids.length) throw new Error(`${key}: duplicate ids`);
   const geo = key === 'us' ? usGeometry(R, ids) : countryGeometry(R, ids);
   let dist = null;
-  return Object.keys(MODES).filter(m => (m !== 'hotcold' || key === 'world') && !(key === 'us' && ['flags', 'flagpick', 'currency', 'currpick'].includes(m))).map(mode => {
-    if (mode === 'hotcold' && !dist) {
+  return Object.keys(MODES).filter(m => ((m !== 'hotcold' && m !== 'daily') || key === 'world') && !(key === 'us' && ['flags', 'flagpick', 'currency', 'currpick'].includes(m))).map(mode => {
+    if ((mode === 'hotcold' || mode === 'daily') && !dist) {
       const t0 = Date.now(); dist = borderDistances(geo.geoms, ids);
       console.log(`border distances: ${ids.length} countries, ${dist.refined} refined pairs, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
       dist = dist.tri;
@@ -344,6 +352,7 @@ function buildIndex(pages) {
     .replace('__CAPITALS__', () => group('capitals', order))
     .replace('__US__', () => group('names', ['us']) + '\n      ' + group('capitals', ['us']))
     .replace('__PLACE__', () => group('place', [...order, 'us']))
+    .replace('__DAILY__', () => `<a class="rb daily-go" id="daily-go" href="daily.html">Play today's puzzle</a>`)
     .replace('__HOTCOLD__', () => group('hotcold', ['world']))
     .replace('__FLAGS__', () => group('flags', order))
     .replace('__FLAGPICK__', () => group('flagpick', order))

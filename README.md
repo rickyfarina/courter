@@ -8,7 +8,7 @@ Every quiz is a single web page with all its map data built in. There is no
 server and nothing is downloaded while you play, so it can be hosted for free as
 plain files.
 
-## What's included (52 quizzes)
+## What's included (53 quizzes)
 
 | Quiz | Pages | Answers |
 |---|---|---|
@@ -23,6 +23,7 @@ plain files.
 | Pick the currency | the world + the five regions (`world-currpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Learn (name the outlined place) | the six world regions + US states (`world-learn.html`, `us-learn.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 / 50 |
 | Hot and cold | `world-hotcold.html` | find 1 mystery country out of 197 |
+| Daily challenge | `daily.html` | the same mystery country for everyone each day (hot and cold rules), with a streak saved on the device |
 
 `docs/index.html` is the home page, with a link to every quiz.
 

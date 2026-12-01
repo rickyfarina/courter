@@ -53,6 +53,12 @@
   .rb.done:not(.wide) .rs { color: var(--found); }
   .rb.done:not(.wide) { border-color: color-mix(in srgb, var(--found) 45%, var(--line)); }
   .rb.done.wide .rs svg { color: inherit; }
+  .game.daily { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+  .game.daily .ghead { margin-bottom: var(--sp-3); }
+  .dstat { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dstat.done #daily-today { color: var(--found); font-weight: 600; }
+  .daily-go { align-items: center; min-height: 52px; background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; font-size: var(--fs-md); }
+  .daily-go:hover { filter: brightness(1.08); }
   footer { margin-top: var(--sp-5); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
 </style>
 </head>
@@ -74,6 +80,15 @@
   </header>
 
   <main class="games">
+    <section class="game daily" id="daily" aria-labelledby="g0">
+      <div class="ghead">
+        <div class="gicon"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6" fill="currentColor" stroke="none"/></svg></div>
+        <div><h2 id="g0">Daily challenge</h2><p class="gdesc">One mystery country a day. Same puzzle for everyone.</p></div>
+      </div>
+      <p class="dstat" id="daily-status" aria-live="polite"><span id="daily-today">Today: not played</span><span id="daily-streak">Streak 0</span></p>
+      <a class="rb daily-go" id="daily-go" href="daily.html">Play today's puzzle</a>
+    </section>
+
     <section class="game" aria-labelledby="g1">
       <div class="ghead">
         <div class="gicon"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/></svg></div>
@@ -250,6 +265,24 @@
       sub.textContent = 'Best ' + best + '/' + total;
     }
   }
+  (function () {   // daily challenge card: today's result and the streak (same keys as daily.html)
+    var q = (location.search.match(/[?&]date=(\d{4}-\d{2}-\d{2})(?:&|$)/) || [])[1], n = new Date(), day, st = null, sv = null;
+    day = q && !isNaN(Date.parse(q)) ? q : n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2);
+    try { st = JSON.parse(localStorage.getItem('courter:daily:' + day)); } catch (e) { st = null; }
+    try { sv = JSON.parse(localStorage.getItem('courter:daily:streak')); } catch (e) { sv = null; }
+    var yest = new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10), streak = 0;
+    if (sv && typeof sv === 'object' && typeof sv.lastSolvedDate === 'string' && sv.lastSolvedDate >= yest && isFinite(Number(sv.current))) streak = Number(sv.current);
+    var t = 'Today: not played', box = document.getElementById('daily-status');
+    if (st && typeof st === 'object' && Array.isArray(st.guesses)) {
+      var g = st.guesses.length;
+      if (st.solved) { t = 'Today: solved in ' + g + (g === 1 ? ' guess' : ' guesses'); box.classList.add('done'); }
+      else if (st.gaveUp) t = 'Today: missed';
+      else t = 'Today: in progress';
+    }
+    document.getElementById('daily-today').textContent = t;
+    document.getElementById('daily-streak').textContent = 'Streak ' + streak;
+    if (day !== n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2)) document.getElementById('daily-go').href = 'daily.html?date=' + day;
+  })();
   if (done) {
     var chip = document.getElementById('summary');
     chip.querySelector('span').textContent = done + ' of ' + links.length + ' quizzes completed';

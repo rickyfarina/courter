@@ -353,6 +353,142 @@ async function testHotColdPage(page, file, fails) {
   return `${guesses + 1} guesses typed, ${negatives.length} must-not-match`;
 }
 
+// Daily challenge (daily.html): the mystery country comes from the date (?date=YYYY-MM-DD is a dev/test aid), today's
+// guesses and the streak live in localStorage. Each scenario uses a fresh browser context so storage starts empty.
+// daily.html is left out of the generic type-every-answer loop (it is hot and cold, which has its own check, and it
+// locks after one solve); its typing rules are the same code as world-hotcold.html's.
+async function testDailyPage(browser, fails) {
+  const file = 'daily.html', url = d => 'file://' + path.join(DOCS, file) + (d ? '?date=' + d : '');
+  const home = d => 'file://' + path.join(DOCS, 'index.html') + (d ? '?date=' + d : '');
+  const errors = [];
+  const fresh = async (init) => {
+    const ctx = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+    if (init) await ctx.addInitScript(init);
+    ctx.on('page', p => {
+      p.on('pageerror', e => errors.push(e.message));
+      p.on('console', m => { const loc = m.location().url || ''; if (m.type() === 'error' && !FONT_HOST.test(loc) && !(/Failed to load resource/.test(m.text()) && !loc.startsWith('file:'))) errors.push('console: ' + m.text()); });
+      p.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:') && !FONT_HOST.test(r.url())) errors.push('network request to ' + r.url()); });
+    });
+    return ctx;
+  };
+  const target = page => page.evaluate(() => courterTest.targetId());
+  const nameOf = async (page, id) => page.evaluate(id => DATA.quiz.find(q => q.id === id).name, id);
+  const dlg = page => page.locator('[role=dialog]');
+  const solve = async page => {
+    const id = await target(page), name = await nameOf(page, id);
+    await page.locator('#inp').fill(name);
+    await dlg(page).waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+    return id;
+  };
+  const resBest = page => page.locator('#res-best').textContent();
+  const homeText = async (ctx, d) => {
+    const hp = await ctx.newPage(); await hp.goto(home(d));
+    const r = { today: (await hp.locator('#daily-today').textContent()).trim(), streak: (await hp.locator('#daily-streak').textContent()).trim() };
+    await hp.close(); return r;
+  };
+  const check = (cond, msg) => { if (!cond) fails.push(`${file}: ${msg}`); };
+
+  // (a) loads without errors; header; Reset is gone
+  let ctx = await fresh(), page = await ctx.newPage();
+  await page.goto(url('2026-12-05'));
+  check((await page.locator('#title').textContent()).includes('Daily #5'), 'header should say Daily #5 for 2026-12-05, got "' + await page.locator('#title').textContent() + '"');
+  check((await page.locator('#title').textContent()).includes('2026'), 'header should show the date');
+  check(!(await page.locator('#reset').isVisible()), 'Reset is visible on the daily page');
+  check(await page.evaluate(() => DATA.mode === 'daily'), 'DATA.mode should be daily');
+  const sig = await page.evaluate(() => document.getElementById('n').textContent);
+  check(sig === '0', 'guess count should start at 0');
+  await page.goto(url('2026-12-01'));
+  check((await page.locator('#title').textContent()).includes('Daily #1'), 'Daily #1 expected on 2026-12-01');
+  await ctx.close();
+
+  // (b) deterministic: same date -> same target, different dates -> different targets (and across a fresh context)
+  const tgt = async d => { const c = await fresh(), p = await c.newPage(); await p.goto(url(d)); const id = await target(p); await c.close(); return id; };
+  const t1 = await tgt('2026-12-05'), t2 = await tgt('2026-12-05'), t3 = await tgt('2026-12-06'), t4 = await tgt('2027-03-01');
+  check(t1 === t2, `same date gave different targets (${t1} vs ${t2})`);
+  check(t1 !== t3 && t1 !== t4 && t3 !== t4, `different dates gave equal targets (${t1}, ${t3}, ${t4})`);
+  // no repeats within 197 days: run the page's own picker over a year of dates
+  ctx = await fresh(); page = await ctx.newPage(); await page.goto(url('2026-12-05'));
+  const span = await page.evaluate(() => { const ord = dailyOrder(), seen = new Set(); for (let i = 0; i < items.length; i++) seen.add(ord[i]); return [seen.size, items.length]; });
+  check(span[0] === span[1], `daily order has repeats within ${span[1]} days (${span[0]} distinct)`);
+  await ctx.close();
+
+  // (c) solve, results, reload restores and locks; partial progress restores too
+  ctx = await fresh(); page = await ctx.newPage(); await page.goto(url('2026-12-05'));
+  const id5 = await solve(page);
+  check(await dlg(page).isVisible(), 'results card did not open after solving');
+  const txt = (await dlg(page).textContent()) || '';
+  check(/Streak 1 \u00b7 Best 1/.test(txt), 'results should show "Streak 1 · Best 1": ' + txt.replace(/\s+/g, ' ').slice(0, 160));
+  check(/Next puzzle/.test(txt), 'results should have a next-puzzle line');
+  check((await page.locator('#res-again').textContent()) === 'Practice' && (await page.locator('#res-again').getAttribute('href')) === 'world-hotcold.html', 'Play again should be a Practice link');
+  const share = await page.evaluate(() => shareText());
+  check(/^Courter Daily #5\n/.test(share) && /Found in 1 guess \u00b7 Streak 1/.test(share), 'share text off: ' + JSON.stringify(share));
+  const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('courter:daily:2026-12-05')) || 'null');
+  check(saved && saved.solved === true && saved.gaveUp === false && saved.guesses.length === 1 && saved.guesses[0] === id5 && typeof saved.ms === 'number', 'bad saved day: ' + JSON.stringify(saved));
+  const st = JSON.parse(await page.evaluate(() => localStorage.getItem('courter:daily:streak')));
+  check(st && st.current === 1 && st.best === 1 && st.lastSolvedDate === '2026-12-05', 'bad streak: ' + JSON.stringify(st));
+  await page.reload();
+  await dlg(page).waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+  check(await dlg(page).isVisible(), 'results card not restored after reload');
+  check(/Streak 1/.test(await resBest(page)), 'restored results lost the streak');
+  check(await page.locator('#inp').isDisabled(), 'input is not locked after reload');
+  check(await page.evaluate(id => byId[id].found && /\bfound\b/.test(byId[id].el.getAttribute('class')), id5), 'target not coloured found after reload');
+  check((await page.locator('#list .grow').count()) === 1 && (await page.locator('#n').textContent()) === '1', 'guess list not restored');
+  const st2 = JSON.parse(await page.evaluate(() => localStorage.getItem('courter:daily:streak')));
+  check(st2.current === 1, 'reloading changed the streak: ' + JSON.stringify(st2));
+  await page.close();
+
+  // home page card
+  let h = await homeText(ctx, '2026-12-05');
+  check(h.today === 'Today: solved in 1 guess' && h.streak === 'Streak 1', `home card after solving: ${JSON.stringify(h)}`);
+  h = await homeText(ctx, '2026-12-06');
+  check(h.today === 'Today: not played' && h.streak === 'Streak 1', `home card next day (streak still alive): ${JSON.stringify(h)}`);
+
+  // (d) next day: streak 2; skipped day: shown streak resets, solving restarts at 1
+  page = await ctx.newPage(); await page.goto(url('2026-12-06'));
+  const id6 = await solve(page);
+  check(id6 !== id5, 'two days share a target');
+  check(/Streak 2 \u00b7 Best 2/.test(await resBest(page)), 'next day should show Streak 2 · Best 2, got ' + await resBest(page));
+  await page.close();
+  h = await homeText(ctx, '2026-12-08');
+  check(h.today === 'Today: not played' && h.streak === 'Streak 0', `skipping a day should show Streak 0: ${JSON.stringify(h)}`);
+  page = await ctx.newPage(); await page.goto(url('2026-12-08'));
+  await solve(page);
+  check(/Streak 1 \u00b7 Best 2/.test(await resBest(page)), 'after a skipped day expected Streak 1 · Best 2, got ' + await resBest(page));
+  await page.close();
+
+  // partial progress restores and keeps the timer; give up locks and breaks the streak
+  page = await ctx.newPage(); await page.goto(url('2026-12-09'));
+  const tid = await target(page), wrong = (await nameOf(page, tid)) === 'France' ? 'Brazil' : 'France';
+  await page.locator('#inp').fill(wrong);
+  await page.waitForTimeout(250);
+  check((await page.locator('#n').textContent()) === '1', 'guess did not count');
+  await page.reload();
+  check((await page.locator('#n').textContent()) === '1' && (await page.locator('#list .grow').count()) === 1, 'partial guesses not restored');
+  check(!(await page.locator('#inp').isDisabled()) && !(await dlg(page).isVisible()), 'partial progress should stay playable');
+  await page.click('#give');
+  await dlg(page).waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+  check(/The mystery country was/.test(await dlg(page).textContent()) && /Streak 0 \u00b7 Best 2/.test(await resBest(page)), 'give up results off: ' + await resBest(page));
+  await page.reload();
+  await dlg(page).waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+  check(await page.locator('#inp').isDisabled() && await dlg(page).isVisible() && (await page.locator('#list .grow').count()) === 2, 'given-up day not restored');
+  check(await page.evaluate(() => hotTarget.revealed && /\bmiss\b/.test(hotTarget.el.getAttribute('class'))), 'given-up target not shown in red after reload');
+  await page.close();
+  h = await homeText(ctx, '2026-12-09');
+  check(h.today === 'Today: missed' && h.streak === 'Streak 0', `home card after giving up: ${JSON.stringify(h)}`);
+  await ctx.close();
+
+  // storage that throws: the page and the home card still work
+  ctx = await fresh(() => { const boom = () => { throw new Error('storage blocked'); }; Storage.prototype.getItem = boom; Storage.prototype.setItem = boom; });
+  page = await ctx.newPage(); await page.goto(url('2026-12-05'));
+  await solve(page);
+  check(await dlg(page).isVisible() && /Streak 1/.test(await resBest(page)), 'solving without storage failed');
+  const hp = await ctx.newPage(); await hp.goto(home('2026-12-05'));
+  check((await hp.locator('#daily-today').textContent()).trim() === 'Today: not played', 'home card broke without storage');
+  await ctx.close();
+  for (const e of errors) fails.push(`${file}: ${e}`);
+  return errors.length ? 'errors' : 'ok';
+}
+
 // Flags: the page shows one flag at a time; typing its country's full name counts, nothing else does.
 async function testFlagsPage(page, file, fails) {
   const data = await page.evaluate(() => DATA);
@@ -943,11 +1079,12 @@ async function testCurrpickPage(page, file, fails) {
 (async () => {
   const filters = process.argv.slice(2);
   if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
-  const files = fs.readdirSync(DOCS).filter(f => f.endsWith('.html') && f !== 'index.html')
+  const files = fs.readdirSync(DOCS).filter(f => f.endsWith('.html') && f !== 'index.html' && f !== 'daily.html')   // daily.html: testDailyPage
     .filter(f => !filters.length || filters.some(w => f.includes(w))).sort();
   const browser = await chromium.launch();
   const context = await browser.newContext({ ...devices['iPhone 14 Pro'] }); // mobile first
   const fails = [];
+  let dailyRan = false;
 
   // Home page: every link must point at a page that exists.
   if (!filters.length) {
@@ -980,6 +1117,13 @@ async function testCurrpickPage(page, file, fails) {
     await bp.close();
   }
 
+  if (fs.existsSync(path.join(DOCS, 'daily.html')) && (!filters.length || filters.some(w => 'daily.html'.includes(w)))) {
+    dailyRan = true;
+    const t0 = Date.now(), before = fails.length;
+    const r = await testDailyPage(browser, fails).catch(e => { fails.push('daily.html: crashed: ' + e.message); return 'crashed'; });
+    console.log(`${fails.length > before ? 'FAIL' : 'PASS'}  daily.html               ${r}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  }
+
   for (const f of ['index.html', 'europe.html']) if (!filters.length && fs.existsSync(path.join(DOCS, f))) await testTheme(context, f, fails);
 
   for (const f of ['africa.html', 'africa-place.html'])
@@ -1009,5 +1153,5 @@ async function testCurrpickPage(page, file, fails) {
   await Promise.all(Array.from({ length: Number(process.env.TEST_WORKERS) || 4 }, worker));
   await browser.close();
   if (fails.length) { console.log('\nProblems:\n  ' + fails.join('\n  ')); process.exit(1); }
-  console.log(`\nAll ${files.length} pages passed.`);
+  console.log(`\nAll ${files.length + (dailyRan ? 1 : 0)} pages passed.`);
 })();

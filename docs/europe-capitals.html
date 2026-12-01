@@ -143,6 +143,10 @@
   .hotcold .stats .bar i { background: linear-gradient(90deg, var(--h5), var(--h4), var(--h3), var(--h2), var(--h1)); }
   .hotcold .list { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
   .hotcold .hint { margin-top: var(--sp-4); }
+  .ddate { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+  .resbtns a.btn { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; width: 100%; padding: 0 var(--sp-4);
+    border-radius: var(--r-md); border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: var(--fs-md); text-decoration: none; }
+  .resbtns a.btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .grow { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 44px; padding: 6px var(--sp-3); text-align: left;
     background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-md); color: var(--ink); }
   .grow .sw { width: 18px; height: 18px; border-radius: 5px; flex: none; background: var(--gc); border: 1px solid var(--gedge); }
@@ -232,6 +236,7 @@
       <div class="tile"><b id="res-pct"></b><span id="res-l3">Accuracy</span></div>
     </div>
     <p class="resbest" id="res-best"></p>
+    <p class="resbest" id="res-next" hidden></p>
     <details class="resmiss" id="res-miss" open><summary id="res-miss-h"></summary><ul id="res-miss-list"></ul></details>
     <div class="resbtns">
       <button class="primary" id="res-again">Play again</button>
@@ -248,7 +253,8 @@ const svg = document.getElementById('svg');
 const inp = document.getElementById('inp');
 const W = DATA.W, H = DATA.H;
 const PLACE = DATA.mode === 'place';   // "place it on the map": the page names a place, you tap it
-const HOT = DATA.mode === 'hotcold';   // "hot and cold": guess countries by name; each is coloured by distance to a hidden one
+const DAILY = DATA.mode === 'daily';   // "daily challenge": hot and cold with one seeded mystery country per day, locked once finished
+const HOT = DATA.mode === 'hotcold' || DAILY;   // "hot and cold": guess countries by name; each is coloured by distance to a hidden one
 if (PLACE) document.body.classList.add('place');
 const FLAGS = DATA.mode === 'flags';   // "flags": the page shows a flag; you type its country (reuses the place-it skeleton below)
 if (HOT) document.body.classList.add('hotcold');
@@ -590,7 +596,8 @@ function saveBest(n, secs) {
 
 // ---------- results card ----------
 const resEl = document.getElementById('res'), giveBtn = document.getElementById('give');
-const shareBtn = document.getElementById('res-share'), againBtn = document.getElementById('res-again');
+const shareBtn = document.getElementById('res-share');
+let againBtn = document.getElementById('res-again');
 let lastRes = null, shareTimer = null;
 let resT = 0;
 function showResults(n, secs, saved, delay) {
@@ -642,7 +649,7 @@ document.addEventListener('keydown', e => {
   if (!resEl.classList.contains('on')) return;
   if (e.key === 'Escape') { e.preventDefault(); closeResults(); }
   else if (e.key === 'Tab') { // keep focus inside the card
-    const b = [...resEl.querySelectorAll('summary, button')].filter(x => x.offsetParent), i = b.indexOf(document.activeElement);
+    const b = [...resEl.querySelectorAll('summary, button, a[href]')].filter(x => x.offsetParent), i = b.indexOf(document.activeElement);
     if (e.shiftKey && i <= 0) { e.preventDefault(); b[b.length - 1].focus(); }
     else if (!e.shiftKey && i === b.length - 1) { e.preventDefault(); b[0].focus(); }
   }
@@ -910,6 +917,63 @@ function hotTip(it) {
   if (it.revealed) return it.name + ' — the answer';
   return it.name + ' — ' + kmText(it.gd);
 }
+// ---------- daily challenge ----------
+// One puzzle per local calendar day, the same for everyone. The mystery country is NOT random: the 197 ids are sorted,
+// shuffled once with a seeded PRNG (mulberry32, constant seed), and the puzzle for a date is
+// shuffled[(days since 2026-01-01) mod 197], so no country repeats within 197 days. Never uses Math.random.
+// Daily #N counts days since 2026-12-01, starting at 1. ?date=YYYY-MM-DD overrides today (a test/dev aid).
+// Saved on this device only: "courter:daily:<date>" = { guesses: [ids], solved, gaveUp, ms }
+// and "courter:daily:streak" = { current, best, lastSolvedDate }. Every storage access is in try/catch.
+const DAY_MS = 864e5, SHUFFLE_SEED = 0x436f7572;
+const dayIndex = d => Math.round((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(2026, 0, 1)) / DAY_MS);
+const isoDay = ms => new Date(ms).toISOString().slice(0, 10);
+function todayStr() {
+  const q = (location.search.match(/[?&]date=(\d{4}-\d{2}-\d{2})(?:&|$)/) || [])[1];
+  if (q && !isNaN(Date.parse(q))) return q;
+  const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+}
+function mulberry32(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function dailyOrder() {
+  const ids = items.map(i => i.id).sort(), rnd = mulberry32(SHUFFLE_SEED);
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  return ids;
+}
+const DAILY_DATE = DAILY ? todayStr() : '', DAILY_KEY = 'courter:daily:' + DAILY_DATE, STREAK_KEY = 'courter:daily:streak';
+const DAILY_N = DAILY ? dayIndex(DAILY_DATE) - dayIndex('2026-12-01') + 1 : 0;
+const dailyTarget = DAILY ? byId[dailyOrder()[((dayIndex(DAILY_DATE) % items.length) + items.length) % items.length]] : null;
+let restoring = false, restoredMs = 0;
+function readJson(k) { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' ? v : null; } catch (e) { return null; } }
+function writeJson(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function readStreak() {
+  const r = readJson(STREAK_KEY) || {};
+  return { current: Number.isFinite(r.current) ? r.current : 0, best: Number.isFinite(r.best) ? r.best : 0, lastSolvedDate: typeof r.lastSolvedDate === 'string' ? r.lastSolvedDate : '' };
+}
+// the streak to show today: still alive if the last solve was today or yesterday, otherwise 0
+function shownStreak(r) { return r.lastSolvedDate >= isoDay(Date.parse(DAILY_DATE) - DAY_MS) ? r.current : 0; }
+function dailySave(solved, gaveUp, ms) {
+  if (restoring) return;
+  const guesses = hotRows.filter(g => g.kind === 'guess' || g.kind === 'win').sort((a, b) => a.n - b.n).map(g => g.it.id);
+  writeJson(DAILY_KEY, { guesses, solved, gaveUp, ms: ms != null ? ms : started ? Date.now() - t0 : 0 });
+}
+function dailyFinish(n, secs, won) {
+  dailySave(won, !won, secs * 1000);
+  const r = readStreak();
+  if (won) {
+    r.current = r.lastSolvedDate === isoDay(Date.parse(DAILY_DATE) - DAY_MS) ? r.current + 1 : 1;
+    r.best = Math.max(r.best, r.current); r.lastSolvedDate = DAILY_DATE;
+  } else r.current = 0;
+  writeJson(STREAK_KEY, r);
+  return r;
+}
+let nextTimer = 0;
+function startNextCountdown() {
+  const el = document.getElementById('res-next'); el.hidden = false;
+  const tick = () => {
+    const n = new Date(), mid = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1), s = Math.max(0, Math.round((mid - n) / 1000));
+    el.textContent = `Next puzzle tomorrow · in ${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
+  tick(); clearInterval(nextTimer); nextTimer = setInterval(tick, 1000);
+}
 let hotTarget = null, nGuess = 0, hotLog = [], hotRows = [], freshN = 0, freshT = 0;
 function hotBar() {
   if (!HOT) return;
@@ -918,7 +982,7 @@ function hotBar() {
   bar.style.width = (closeness * 100) + '%';
 }
 function hotReset() {
-  hotTarget = items[Math.floor(Math.random() * items.length)];
+  hotTarget = DAILY ? dailyTarget : items[Math.floor(Math.random() * items.length)];
   nGuess = 0; hotLog = []; hotRows = []; freshN = 0; clearTimeout(freshT);
   listEl.innerHTML = ''; hot(''); hotBar();
 }
@@ -965,6 +1029,7 @@ function addGuess(it) {
   renderGuesses(); hotBar();
   pulse(it); showTip(hotTip(it));
   hotMsg(band === 0 ? `${BAND_WORD[0]} — borders it` : `${BAND_WORD[band]} — ${d.toLocaleString('en-US')} km away`, band);
+  if (DAILY) dailySave(false, false);
 }
 function winHot(it) {
   it.found = true; it.gd = 0; it.el.classList.add('found'); if (it.ring) it.ring.classList.add('found');
@@ -1006,7 +1071,8 @@ function saveBestHot(n, secs, won) {
 }
 function finishHot(gaveUp) {
   over = true; stop(); inp.disabled = true; inp.blur();
-  const secs = Math.floor((Date.now() - t0) / 1000), t = hotTarget;
+  const secs = restoring ? Math.floor(restoredMs / 1000) : Math.floor((Date.now() - t0) / 1000), t = hotTarget;
+  if (DAILY) timeEl.textContent = fmt(secs);
   if (gaveUp) {
     t.revealed = true; t.el.classList.add('miss'); if (t.ring) t.ring.classList.add('miss');
     pulse(t); addLabel(t); animateTo(viewOn(t));
@@ -1018,16 +1084,24 @@ function finishHot(gaveUp) {
   }
   doneEl.classList.add('on');
   giveBtn.textContent = 'Results';
-  const saved = saveBestHot(nGuess, secs, !gaveUp), near = bestGuess();
+  const saved = DAILY ? null : saveBestHot(nGuess, secs, !gaveUp), near = bestGuess();
   lastRes = { hot: true, won: !gaveUp, n: nGuess, secs };
   document.getElementById('res-h').textContent = gaveUp ? 'Not this time' : 'Found it';
   document.getElementById('res-sub').textContent = gaveUp ? `The mystery country was ${t.name}.` : `${t.name} — ${DATA.heading}`;
   document.getElementById('res-l1').textContent = 'Guesses'; document.getElementById('res-score').textContent = nGuess;
   document.getElementById('res-time').textContent = fmt(secs);
   document.getElementById('res-l3').textContent = 'Closest'; document.getElementById('res-pct').textContent = near ? kmText(near.d) : '—';
-  const r = saved.rec, bestEl = document.getElementById('res-best');
+  const bestEl = document.getElementById('res-best');
+  if (DAILY) {
+    const st = restoring ? readStreak() : dailyFinish(nGuess, secs, !gaveUp);
+    lastRes.streak = shownStreak(st);
+    bestEl.classList.remove('new'); bestEl.textContent = `Streak ${lastRes.streak} \u00b7 Best ${st.best}`;
+    startNextCountdown();
+  } else {
+  const r = saved.rec;
   bestEl.classList.toggle('new', saved.isNew);
   bestEl.textContent = saved.isNew ? 'New best!' : r.best > 0 ? `Best: ${r.best} ${r.best === 1 ? 'guess' : 'guesses'}${r.bestTime != null ? ' in ' + fmt(r.bestTime) : ''}` : '';
+  }
   document.getElementById('res-miss').style.display = 'none';
   shareBtn.textContent = 'Share';
   clearTimeout(resT); resT = setTimeout(openResults, REDUCED ? 0 : 700);
@@ -1035,6 +1109,8 @@ function finishHot(gaveUp) {
 function hotShareText() {
   const sq = hotLog.map(b => b === 'w' ? '🟩' : BAND_EMOJI[b]), rows = [];
   for (let i = 0; i < sq.length; i += 10) rows.push(sq.slice(i, i + 10).join(''));
+  if (DAILY) return `Courter Daily #${DAILY_N}\n` + rows.join('\n') + '\n' + (lastRes.won ? `Found in ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'}` : `Gave up after ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'}`) +
+    ` \u00b7 Streak ${lastRes.streak}\n` + (/^https?:/.test(location.href) ? location.href.split('?')[0] + '\n' : '');
   return 'Courter — Hot and cold\n' + (lastRes.won ? `Found in ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'} (${fmt(lastRes.secs)})` : `Gave up after ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'} (${fmt(lastRes.secs)})`) +
     '\n' + rows.join('\n') + '\n' + (/^https?:/.test(location.href) ? location.href + '\n' : '');
 }
@@ -1042,6 +1118,26 @@ if (HOT) {
   const ask = document.getElementById('ask'); ask.querySelector('span').innerHTML = ICON.thermometer; targetEl.textContent = 'Mystery country';
   document.getElementById('hint').parentNode.append(document.getElementById('hint'));   // the hint goes below the guess list
   hotReset();
+  if (DAILY) {
+    const h = document.getElementById('title'), d = new Date(DAILY_DATE + 'T12:00:00');
+    h.textContent = `Daily #${DAILY_N}`;
+    const sub = document.createElement('span'); sub.className = 'ddate';
+    sub.textContent = d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    h.append(sub); document.title = `Daily #${DAILY_N} \u2014 Courter`;
+    document.getElementById('reset').hidden = true;
+    const a = document.createElement('a'); a.id = 'res-again'; a.className = 'btn primary'; a.href = 'world-hotcold.html'; a.textContent = 'Practice';
+    againBtn.replaceWith(a); againBtn = a;
+    // restore today's saved guesses (partial or finished); nothing is written back while replaying
+    const sv = readJson(DAILY_KEY);
+    if (sv && Array.isArray(sv.guesses) && sv.guesses.every(id => byId[id])) {
+      restoring = true; restoredMs = Number.isFinite(sv.ms) ? sv.ms : 0;
+      for (const id of sv.guesses) { if (over) break; const it = byId[id]; if (it === hotTarget) winHot(it); else if (it.gd == null) addGuess(it); }
+      if (sv.gaveUp && !over) finish(true);
+      restoring = false;
+      if (!over && sv.guesses.length) { start(); t0 = Date.now() - restoredMs; timeEl.textContent = fmt(Math.floor(restoredMs / 1000)); }
+      if (over) giveBtn.focus();
+    }
+  }
   // used by the tests: read or choose the hidden country (re-colours guesses already made)
   window.courterTest = {
     targetId: () => hotTarget.id,
