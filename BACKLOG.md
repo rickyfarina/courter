@@ -40,13 +40,12 @@ The user can reorder or add items at any time.
 ## Quality
 - [x] Best times and scores per quiz in `localStorage` (wrapped in try/catch)
 - [x] Accessibility: keyboard play, visible focus, ARIA live announcements for found answers, color contrast checked
-- [ ] Installable as a home-screen app (PWA manifest plus an offline service worker)
-- [ ] Playwright regression tests cover every page and mode
-- [ ] Lighthouse mobile score of 90 or better
+- [x] Installable as a home-screen app (PWA manifest plus an offline service worker)
+- [x] Playwright regression tests cover every page and mode
+- [x] Lighthouse mobile score of 90 or better
 
 ## Ideas added by agents
 <!-- Agents: add new ideas here -->
-- Self-host the Outfit font file in docs/ so the app looks identical offline (removes the only network request).
 - Results card: on 100% runs, add a short confetti-free celebration (pulse the score tile) and show the previous best time beside the new one.
 - Home page: a "Continue" row showing the quiz you played most recently (the saved `last` date makes this easy).
 - Share text could include a simple row of squares per region on the world quiz (found vs missed), made from plain characters.
@@ -77,3 +76,8 @@ The user can reorder or add items at any time.
 - Size compare: the area and population figures were written from reference knowledge, not downloaded; a one-off check against the UN 2024 table would be worth doing.
 - Accessibility: announce each new question in the pick and size modes (today only the result of an answer is read out).
 - Accessibility: text-box and card borders are faint (about 1.3:1); a slightly stronger `--line` would help people with low vision.
+- Offline: a "Save every quiz for offline" button on the home page (today a quiz works offline only after you've opened it once; all 56 pages are about 32 MB, so it should be opt-in and show progress).
+- Offline: each site update clears the saved quizzes, because the whole cache is renamed. Keeping the quiz pages you've already opened and refreshing them in the background would be kinder to people on the go.
+- Home page: a small "Install Courter" tip for iPhone users (Share → Add to Home Screen), shown once and dismissible, and hidden when already running as an installed app.
+- Performance: the World pages carry about 1 MB of map data inline (about 300 KB compressed). Simplifying the shapes a little, or sharing one world map file between the World pages so it's downloaded once, would make the big pages open faster on slow connections and give Lighthouse more headroom.
+- Installed app: the light theme keeps a dark status bar (`black` style); matching it to the theme would look neater.

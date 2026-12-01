@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-01 (ninth run)
+
+**What changed**
+- **Courter can now be installed on your phone like an app.** It has its own icon: a purple globe with an amber dot on a dark tile. Once installed, it opens full screen, without the browser bars.
+- **It works offline.** The home page is saved the first time you visit. Every quiz you open is saved too. After that, those pages open and play with no signal at all, for example on a plane or the Underground.
+- When the site is updated, your phone picks up the new version the next time you open it with a connection.
+- **The font is now part of the site.** Courter no longer downloads its font from Google, so nothing at all is loaded from any other website. The look is unchanged.
+- Each page now has a short description, which search engines and link previews show.
+- **Speed and quality check:** Google's Lighthouse test now runs with `npm run lighthouse`. In its phone test, every category on every page checked scores 90 or more.
+  - The home page and Europe score 100 across the board.
+  - The big World pages and the Daily challenge score 91 to 96 on speed.
+- The automatic tests now also check:
+  - the app icons;
+  - the install details;
+  - that nothing is fetched from another website;
+  - that the home page and a quiz still work with the internet switched off.
+- All 56 pages pass.
+
+**What to try**
+- On iPhone: open the site in Safari, tap Share, then Add to Home Screen. Open Courter from the new icon.
+- Open a quiz or two, then switch on Airplane mode. The home page and those quizzes should still open and play.
+
+**Known issues**
+- A quiz you have never opened isn't available offline yet. Open it once while you have a connection.
+- Each time the site is updated, the saved quizzes are cleared and saved again as you open them.
+- The World pages and Daily challenge carry a lot of map data. On a slow connection they take a few seconds to open the first time, and their Lighthouse speed score sometimes dips just under 90 on a single run.
+- In the installed app, the top status bar stays dark even in the light theme.
+
 ## 2026-12-01 (eighth run)
 
 **What changed**
