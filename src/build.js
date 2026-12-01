@@ -167,7 +167,7 @@ function buildPage(key, geo, entries, mode) {
   const missing = entries.filter(e => !geo.shapes[e.id]).map(e => e.name);
   if (missing.length) throw new Error(`${key}: no map shape for ${missing.join(', ')}`);
 
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: mode === 'names' ? '' : e.name, ...geo.shapes[e.id] }));
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: mode === 'names' ? '' : e.name, ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
   const seen = {};
@@ -179,7 +179,7 @@ function buildPage(key, geo, entries, mode) {
   const data = {
     W: geo.W, H: geo.H, mode, title: R.title, heading: meta.heading, placeholder: meta.placeholder, noun: meta.noun, hint: meta.hint,
     tinyArea: R.tinyArea || 0, noLabel: R.noLabel || [], tinyDim: R.tinyDim || 22, maxZoom: R.maxZoom || 14,
-    dynLabels: !!R.dynLabels, atolls: R.atolls || [], context: geo.context, quiz,
+    dynLabels: !!R.dynLabels, conts: key === 'world', atolls: R.atolls || [], context: geo.context, quiz,
   };
   const html = withTheme(TEMPLATE)
     .replace('__TITLE__', () => meta.title)

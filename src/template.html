@@ -32,16 +32,28 @@
   svg { display: block; width: 100%; height: auto; cursor: grab; user-select: none; -webkit-user-select: none; }
   svg.drag { cursor: grabbing; }
   .ctx { fill: var(--ctx); stroke: var(--land-edge); stroke-width: var(--sw, .6); }
-  .c { fill: var(--land); stroke: var(--land-edge); stroke-width: var(--sw, .6); transition: fill .3s, stroke var(--dur) var(--ease); }
+  .c { fill: var(--land); stroke: var(--land-edge); stroke-width: var(--sw, .6); transition: fill var(--dur) ease-out, stroke var(--dur) ease-out; }
   .c.found { fill: var(--found); stroke: var(--found-edge); }
   .c.atoll.found { stroke: var(--found); stroke-width: var(--asw, 3); }
   .c.atoll.miss { stroke: var(--miss); stroke-width: var(--asw, 3); }
   .c.miss { fill: var(--miss); stroke: var(--land-edge); }
-  .c.flash { animation: flash .7s; }
-  @keyframes flash { 0%, 100% { filter: none; } 30% { filter: brightness(1.6) drop-shadow(0 0 6px var(--found)); } }
-  .ring { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 2; opacity: .8; pointer-events: none; }
-  .ring.found { stroke: var(--found); stroke-dasharray: none; stroke-width: 2; }
-  .ring.miss { stroke: var(--miss); stroke-dasharray: none; stroke-width: 2; }
+  /* brief pulse: opacity only (no filters, which are slow on big SVGs) */
+  .c.flash { animation: flash .45s ease-out; }
+  @keyframes flash { 0%, 100% { opacity: 1; } 35% { opacity: .55; } }
+  /* completion wave: delay is set per country from its x position */
+  .c.wave { animation: wave .3s ease-in-out both; }
+  @keyframes wave { 0%, 100% { opacity: 1; } 50% { opacity: .45; fill: var(--found-edge); } }
+  /* ripple on a found place: radius is set in JS so it is the same size on screen at any zoom */
+  .rip { fill: none; stroke: var(--found); stroke-width: 2px; vector-effect: non-scaling-stroke; pointer-events: none;
+    transform-box: fill-box; transform-origin: center; animation: ripple .45s ease-out forwards; }
+  @keyframes ripple { from { transform: scale(1); opacity: .9; } to { transform: scale(4.5); opacity: 0; } }
+  .ring { fill: none; stroke: var(--muted); stroke-width: var(--rsw, 1.2); stroke-dasharray: 3 2; opacity: .8; pointer-events: none; }
+  .ring.found { stroke: var(--found); stroke-dasharray: none; stroke-width: var(--rswf, 2); }
+  .ring.miss { stroke: var(--miss); stroke-dasharray: none; stroke-width: var(--rswf, 2); }
+  .conts { display: flex; gap: var(--sp-2); overflow-x: auto; margin-top: 4px; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .conts::-webkit-scrollbar { display: none; }
+  .conts .chip { flex: none; min-height: 44px; padding: 0 var(--sp-4); font-size: var(--fs-sm); font-family: inherit; color: var(--ink); cursor: pointer; }
+  .conts .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .hit { fill: transparent; stroke: none; pointer-events: all; }
   .lbl { font-size: 20px; font-weight: 600; fill: #fff; stroke: rgba(0,0,0,.45); stroke-width: 3.5px;
     paint-order: stroke; text-anchor: middle; pointer-events: none; }
@@ -119,6 +131,7 @@
     <div class="hot" id="hot" aria-live="polite"></div>
   </div>
 
+  <div class="conts" id="conts" role="group" aria-label="Jump to a continent" hidden></div>
   <div class="mapcard" id="mapcard">
     <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="zoom">
@@ -182,7 +195,8 @@ function mk(tag, attrs, parent) {
   return e;
 }
 svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-const gCtx = mk('g', {}, svg), gC = mk('g', {}, svg), gR = mk('g', {}, svg), gL = mk('g', {}, svg);
+const gCtx = mk('g', {}, svg), gC = mk('g', {}, svg), gR = mk('g', {}, svg), gL = mk('g', {}, svg), gP = mk('g', { 'pointer-events': 'none' }, svg);
+const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 mk('path', { d: DATA.context, class: 'ctx' }, gCtx);
 for (const it of items) {
   it.atoll = (DATA.atolls || []).includes(it.id);
@@ -196,14 +210,34 @@ for (const it of items) {
 }
 
 // ---------- pan / zoom ----------
-let view = { x: 0, y: 0, w: W, h: H };
+// view.w is the zoom variable. view.h always follows the on-screen element's aspect (aspect = height / width),
+// so the map never distorts. On portrait phones the element is taller than the map's own aspect.
+let view = { x: 0, y: 0, w: W, h: H }, aspect = H / W;
 const MINW = W / (DATA.maxZoom || 14);
+const mapcard = document.getElementById('mapcard');
 let raf = 0;
+// Sets the svg's CSS height (taller on portrait phones) and re-reads the aspect.
+function fitSize() {
+  const cw = svg.clientWidth || 400, ih = window.innerHeight, iw = window.innerWidth;
+  const natural = cw * H / W;
+  let h = natural;
+  if (ih > iw && iw < 700) { const cap = .62 * ih; h = Math.min(Math.max(natural, .5 * ih), cap); }
+  svg.style.height = Math.round(h) + 'px';
+  aspect = (svg.clientHeight || h) / (svg.clientWidth || cw);
+}
+// Largest-zoom-out view that fills the element's height, centred on the map.
+function initialView() {
+  const w = Math.min(W, H / aspect), h = w * aspect;
+  return { x: (W - w) / 2, y: (H - h) / 2, w };
+}
+function clampXY(x, y, w) {
+  const h = w * aspect;
+  return { x: w >= W ? (W - w) / 2 : Math.max(0, Math.min(W - w, x)), y: h >= H ? (H - h) / 2 : Math.max(0, Math.min(H - h, y)), w };
+}
 function clampView() {
   view.w = Math.max(MINW, Math.min(W, view.w));
-  view.h = view.w * H / W;
-  view.x = Math.max(0, Math.min(W - view.w, view.x));
-  view.y = Math.max(0, Math.min(H - view.h, view.y));
+  view.h = view.w * aspect;
+  const c = clampXY(view.x, view.y, view.w); view.x = c.x; view.y = c.y;
 }
 function render() {
   raf = 0;
@@ -211,10 +245,11 @@ function render() {
   const k = view.w / W;                 // keep ring / label sizes steady on screen
   const rr = 9 * Math.max(k, .25), hr = 16 * Math.max(k, .25);
   const ppu = (svg.clientWidth || 400) / view.w;      // screen px per svg unit
-  if (DATA.dynLabels) {
-    svg.style.setProperty('--sw', (.6 * Math.min(1, 2.2 * k + .08)));
-    svg.style.setProperty('--asw', (3 * Math.min(1, 2.2 * k + .08)));
-  }
+  const f = Math.min(1, 2.2 * k + .08);               // strokes get thinner (in svg units) as you zoom in
+  svg.style.setProperty('--sw', .6 * f);
+  svg.style.setProperty('--asw', 3 * f);
+  svg.style.setProperty('--rsw', 1.2 * f);
+  svg.style.setProperty('--rswf', 2 * f);
   for (const it of items) {
     if (it.ring) { it.ring.setAttribute('r', rr); it.hit.setAttribute('r', hr); }
     if (it.lbl) {
@@ -228,7 +263,7 @@ function render() {
   }
 }
 function applyView() { clampView(); if (!raf) raf = requestAnimationFrame(render); }
-// smooth animated zoom for buttons / double-tap
+// smooth animated zoom for buttons / double-tap / continent jumps
 let anim = 0;
 function animateTo(target, ms = 180) {
   cancelAnimationFrame(anim);
@@ -243,8 +278,7 @@ function animateTo(target, ms = 180) {
 }
 function zoomTarget(f, px, py) {
   const nw = Math.max(MINW, Math.min(W, view.w * f)), r = nw / view.w;
-  const w = nw, h = nw * H / W;
-  return { x: Math.max(0, Math.min(W - w, px - (px - view.x) * r)), y: Math.max(0, Math.min(H - h, py - (py - view.y) * r)), w };
+  return clampXY(px - (px - view.x) * r, py - (py - view.y) * r, nw);
 }
 function zoomAt(f, px, py) { // f<1 zooms in; px,py in svg coords
   const nw = Math.max(MINW, Math.min(W, view.w * f));
@@ -257,9 +291,64 @@ function toSvg(clientX, clientY) {
   const r = rect || svg.getBoundingClientRect();
   return [view.x + (clientX - r.left) / r.width * view.w, view.y + (clientY - r.top) / r.height * view.h];
 }
+// Keep the view centre and zoom when the element changes size (rotate, resize).
+function relayout(first) {
+  const cx = view.x + view.w / 2, cy = view.y + view.h / 2;
+  fitSize();
+  if (first) view = { ...initialView(), h: 0 };
+  else { view.x = cx - view.w / 2; view.y = cy - view.w * aspect / 2; }
+  rect = null; applyView();
+}
+let lastIW = window.innerWidth, lastIH = window.innerHeight, rzT = 0;
+function onResize() {
+  cancelAnimationFrame(rzT);
+  rzT = requestAnimationFrame(() => {
+    // ignore height-only changes while typing (Android keyboard), they would resize the map under the finger
+    if (window.innerWidth === lastIW && document.activeElement === inp) return;
+    lastIW = window.innerWidth; lastIH = window.innerHeight; relayout(false);
+  });
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => setTimeout(onResize, 200));
+
+// ---------- continent jump (world pages only) ----------
+const CONTS = [['all', 'All'], ['western', 'Americas'], ['europe', 'Europe'], ['africa', 'Africa'], ['asia', 'Asia'], ['oceania', 'Oceania']];
+function contView(reg) {
+  if (reg === 'all') return initialView();
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const maxHalf = .1 * W;                           // a huge or antimeridian-wrapped shape (Russia, Fiji) must not stretch its continent
+  const xs = items.filter(it => it.reg === reg).map(it => it.cx).sort((p, q) => p - q), med = xs[xs.length >> 1];
+  for (const it of items) if (it.reg === reg && Math.abs(it.cx - med) < .35 * W) {   // skip islands wrapped to the other map edge
+    const hw = Math.min(it.w / 2, maxHalf), hh = Math.min(it.h / 2, maxHalf);
+    x0 = Math.min(x0, it.cx - hw); x1 = Math.max(x1, it.cx + hw); y0 = Math.min(y0, it.cy - hh); y1 = Math.max(y1, it.cy + hh);
+  }
+  if (x0 > x1) return initialView();
+  const bw = (x1 - x0) * 1.12, bh = (y1 - y0) * 1.12;   // ~6% padding each side
+  const w = Math.max(MINW, Math.min(W, Math.max(bw, bh / aspect)));
+  return clampXY((x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w * aspect / 2, w);
+}
+if (DATA.conts) {
+  const row = document.getElementById('conts'); row.hidden = false;
+  const btns = {};
+  const press = reg => { for (const k in btns) btns[k].setAttribute('aria-pressed', k === reg ? 'true' : 'false'); };
+  for (const [reg, label] of CONTS) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.dataset.reg = reg;
+    b.setAttribute('aria-pressed', reg === 'all' ? 'true' : 'false'); btns[reg] = b; row.append(b);
+    let hadFocus = false;
+    b.addEventListener('pointerdown', e => { hadFocus = document.activeElement === inp; e.preventDefault(); });
+    b.addEventListener('mousedown', e => e.preventDefault());       // keeps the text input (and the phone keyboard) focused
+    b.addEventListener('click', () => {
+      press(reg); animateTo(contView(reg), 250);
+      if (hadFocus && !PLACE && !inp.disabled) inp.focus();
+      hadFocus = false;
+    });
+  }
+  // dragging or zooming the map by hand leaves the chips unchanged except when it is the full view
+  document.getElementById('zfit').addEventListener('click', () => press('all'));
+}
 document.getElementById('zin').onclick = () => animateTo(zoomTarget(.5, view.x + view.w / 2, view.y + view.h / 2));
 document.getElementById('zout').onclick = () => animateTo(zoomTarget(2, view.x + view.w / 2, view.y + view.h / 2));
-document.getElementById('zfit').onclick = () => animateTo({ x: 0, y: 0, w: W });
+document.getElementById('zfit').onclick = () => animateTo(initialView());
 svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); rect = null; const [px, py] = toSvg(e.clientX, e.clientY);
   zoomAt(Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0025)), px, py); }, { passive: false });
 
@@ -321,9 +410,18 @@ function addLabel(it, cls) {
   it.lbl = mk('text', { x: it.cx, y: it.cy + 4, class: 'lbl' }, gL);
   it.lbl.textContent = it.name; applyView();
 }
+// Expanding ring at a place: starts ~10 screen px wide whatever the zoom, then fades. Skipped for reduced motion.
+function ripple(it) {
+  if (REDUCED) return;
+  const ppu = (svg.clientWidth || 400) / view.w;
+  const c = mk('circle', { cx: it.cx, cy: it.cy, r: 10 / ppu, class: 'rip' }, gP);
+  const kill = () => c.remove();
+  c.addEventListener('animationend', kill); setTimeout(kill, 700);
+}
+function pulse(it) { it.el.classList.remove('flash'); void it.el.getBoundingClientRect(); it.el.classList.add('flash'); setTimeout(() => it.el.classList.remove('flash'), 500); ripple(it); }
 function markFound(it) {
   it.found = true; count++; nEl.textContent = count; bar.style.width = (count / items.length * 100) + '%';
-  it.el.classList.add('found', 'flash'); setTimeout(() => it.el.classList.remove('flash'), 800);
+  it.el.classList.add('found'); pulse(it);
   if (it.ring) it.ring.classList.add('found');
   addLabel(it);
   const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tipText(it);
@@ -347,8 +445,20 @@ function finish(gaveUp) {
   }
   doneEl.classList.add('on');
   document.getElementById('give').textContent = 'Results';
-  showResults(count, secs, saveBest(count, secs));
+  // All found: a left-to-right wave across the map, then the results card.
+  const wave = !gaveUp && count === items.length && !REDUCED;
+  if (wave) runWave();
+  showResults(count, secs, saveBest(count, secs), wave ? WAVE_MS : 0);
 }
+const WAVE_MS = 900;
+let waveT = 0;
+function runWave() {
+  let lo = Infinity, hi = -Infinity;
+  for (const it of items) { lo = Math.min(lo, it.cx); hi = Math.max(hi, it.cx); }
+  for (const it of items) { it.el.style.animationDelay = ((it.cx - lo) / Math.max(1, hi - lo) * 600) + 'ms'; it.el.classList.add('wave'); }
+  waveT = setTimeout(clearWave, WAVE_MS + 100);
+}
+function clearWave() { clearTimeout(waveT); for (const it of items) { it.el.classList.remove('wave'); it.el.style.animationDelay = ''; } }
 
 // ---------- best scores (shared with the home page) ----------
 // Stored per page as localStorage "courter:best:<slug>" = { best, total, bestTime, plays, last }.
@@ -378,7 +488,8 @@ function saveBest(n, secs) {
 const resEl = document.getElementById('res'), giveBtn = document.getElementById('give');
 const shareBtn = document.getElementById('res-share'), againBtn = document.getElementById('res-again');
 let lastRes = null, shareTimer = null;
-function showResults(n, secs, saved) {
+let resT = 0;
+function showResults(n, secs, saved, delay) {
   const total = items.length, perfect = n === total;
   lastRes = { n, secs };
   document.getElementById('res-h').textContent = perfect ? 'Perfect!' : 'Quiz over';
@@ -397,9 +508,10 @@ function showResults(n, secs, saved) {
   document.getElementById('res-miss-h').textContent = 'Missed (' + missed.length + ')';
   document.getElementById('res-miss').style.display = missed.length ? '' : 'none';
   shareBtn.textContent = 'Share';
-  openResults();
+  clearTimeout(resT);
+  if (delay) resT = setTimeout(openResults, delay); else openResults();
 }
-function openResults() { resEl.classList.add('on'); againBtn.focus(); }
+function openResults() { clearTimeout(resT); resEl.classList.add('on'); againBtn.focus(); }
 function closeResults() { if (!resEl.classList.contains('on')) return; resEl.classList.remove('on'); giveBtn.focus(); }
 function shareText() {
   return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + items.length + ' in ' + fmt(lastRes.secs) + '\n' +
@@ -433,7 +545,7 @@ document.addEventListener('keydown', e => {
 function reset() {
   stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
   nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on');
-  resEl.classList.remove('on'); giveBtn.textContent = PLACE ? 'Skip' : 'Give up'; clearTimeout(shareTimer);
+  clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE ? 'Skip' : 'Give up'; clearTimeout(shareTimer);
   inp.disabled = false; inp.value = '';
   for (const it of items) {
     it.found = it.revealed = false; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
@@ -462,7 +574,7 @@ function check(final) {
   }
   inp.value = '';
   if (hit.found) { // already have it: pulse it
-    hit.el.classList.add('flash'); setTimeout(() => hit.el.classList.remove('flash'), 800); showTip(tipText(hit) + ' (already found)');
+    pulse(hit); showTip(tipText(hit) + ' (already found)');
     return;
   }
   start(); markFound(hit);
@@ -526,7 +638,7 @@ function guess(id, pt) {
   const d = tapped ? km(tapped, t) : Math.hypot(from[0] - t.cx, from[1] - t.cy) * kmPerUnit;
   if (tapped) { tapped.el.classList.add('wrong'); setTimeout(() => tapped.el.classList.remove('wrong'), 900); showTip(`That's ${tapped.name}`); }
   if (tries >= MAX_TRIES) { // reveal and move on
-    t.revealed = true; t.el.classList.add('miss', 'flash'); setTimeout(() => t.el.classList.remove('flash'), 800);
+    t.revealed = true; t.el.classList.add('miss'); pulse(t);
     if (t.ring) t.ring.classList.add('miss'); addLabel(t);
     const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = t.name; listEl.prepend(chip);
     hot(`\u2717 ${t.name} is the one in red.`, 'bad');
@@ -551,7 +663,7 @@ if (PLACE) {
   placeReset();
 }
 
-applyView();
+relayout(true);
 if (!PLACE) inp.focus();
 </script>
 <script>__THEME_JS__</script>

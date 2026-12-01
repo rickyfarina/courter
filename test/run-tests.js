@@ -93,6 +93,8 @@ async function testResults(browser, file, fails) {
   await page.evaluate(place
     ? () => { start(); for (let i = 0, id; i < items.length && (id = current() && current().id); i++) guess(id); }
     : () => { start(); items.forEach(markFound); });
+  // The card opens after the ~900 ms completion wave.
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
   if (!(await dlg.isVisible())) mine.push('results dialog not visible after a 100% run');
   const txt = (await dlg.textContent()) || '';
   if (!txt.includes(`${total} / ${total}`) || !txt.includes('Perfect')) mine.push(`dialog text lacks score/headline: "${txt.slice(0, 80)}"`);
