@@ -143,3 +143,39 @@ Bolívar, Króna, Złoty, Tögrög, Đồng, Tālā, Paʻanga).
 
 Nothing is reserved at the moment; add new facts as new fields in `countries.js`.
 The quiz pages ignore fields they don't use.
+
+## Borders (`borders.js`, used by the Borders quiz)
+
+`src/data/borders.js` maps each country id to the sorted ids of its land neighbours. It is **generated** by
+`node src/tools/make-borders.js` (run by hand, not part of `npm run build`) from world-atlas `countries-50m` using
+topojson-client's `neighbors()`: two shapes that share an arc share a land border. Shapes that are not one of our 197
+countries (Western Sahara, Northern Cyprus, Somaliland, ...) are ignored. Kosovo is mapped by name to `XKX`, as in the build.
+To change an answer, edit the override lists in the script and re-run it; do not edit `borders.js` by hand.
+
+**Rule:** a border counts if it is a border of the country's main (metropolitan) territory, or of an enclave that is an
+integral part of the country (Ceuta and Melilla for Spain, Kaliningrad for Russia, Nakhchivan for Azerbaijan, Cabinda for
+Angola, Alaska for the US). Overseas territories and dependencies never create a border. Borders that exist only
+along a river or at a point still count.
+
+**Overrides applied to the raw 50m result:**
+
+| Change | Pair | Why |
+|---|---|---|
+| remove | France - Brazil | French Guiana is an overseas department, not metropolitan France. |
+| remove | France - Suriname | Same (French Guiana). |
+| remove | France - Netherlands | Saint-Martin / Sint Maarten (overseas). Not present in the 50m data; kept as a guard. |
+| remove | United Kingdom - Spain | Gibraltar (overseas territory). Not present in the 50m data; kept as a guard. |
+| remove | United Kingdom - Cyprus | Akrotiri and Dhekelia (sovereign base areas). Not present in the 50m data; kept as a guard. |
+| add | Spain - Morocco | Ceuta and Melilla are integral parts of Spain; the 50m shapes do not share an arc. |
+| add | Djibouti - Somalia | The data splits Somaliland from Somalia, so the border meets a shape that is not one of our countries. |
+| add | Botswana - Zambia | A river border of about 150 m at the Kazungula quadripoint, too short for the 50m data, but listed by the CIA World Factbook. |
+
+Consequences worth knowing: **Brazil has 9 neighbours here, not 10** (the usual count of 10 includes France via French
+Guiana), and Suriname has 2 (Brazil, Guyana). Everything else follows the raw data, which matches common lists. Checked
+against common knowledge: China 14, Russia 14 (including North Korea, Lithuania and Poland via Kaliningrad), Germany 9,
+France 8, Lesotho 1 (South Africa), Vatican City 1 (Italy), San Marino 1 (Italy), Israel 5 (Egypt, Jordan, Lebanon, Palestine,
+Syria), Palestine 3 (Egypt, Israel, Jordan), the United Kingdom 1 (Ireland), and 0 for island nations (Japan, Australia,
+Iceland, Cyprus, Taiwan, ...). Western Sahara is not one of our countries, so Morocco and Mauritania do not border each
+other here, and Algeria has 6 neighbours. Maritime and bridge links (Bahrain-Saudi Arabia, Denmark-Sweden) do not count.
+
+The quiz only asks about countries with **at least 2** neighbours (a round is 10 of them, chosen at random).

@@ -1076,6 +1076,182 @@ async function testCurrpickPage(page, file, fails) {
   return `${played} currencies picked to ${fin}/${total}`;
 }
 
+// Borders data (src/data/borders.js): symmetric, covers all 197 ids, and matches well-known facts.
+function testBordersData(fails) {
+  const B = require('../src/data/borders'), C = require('../src/data/countries');
+  const id = n => { const c = C.find(x => x.name === n); if (!c) throw new Error('no country ' + n); return c.id; };
+  const nm = i => C.find(x => x.id === i).name;
+  const f = m => fails.push('borders.js: ' + m);
+  const ids = C.map(c => c.id).sort();
+  if (JSON.stringify(Object.keys(B).sort()) !== JSON.stringify(ids)) f(`keys are not exactly the ${ids.length} country ids`);
+  for (const a of ids) {
+    const list = B[a] || [];
+    if (new Set(list).size !== list.length || JSON.stringify(list) !== JSON.stringify([...list].sort())) f(`${nm(a)} list is not sorted/unique`);
+    for (const b of list) {
+      if (b === a) f(`${nm(a)} borders itself`);
+      else if (!B[b]) f(`${nm(a)} lists unknown id ${b}`);
+      else if (!B[b].includes(a)) f(`${nm(a)} lists ${nm(b)} but not the other way round`);
+    }
+  }
+  const has = (a, b) => B[id(a)].includes(id(b));
+  const count = (n, k) => { if (B[id(n)].length !== k) f(`${n} has ${B[id(n)].length} neighbours, expected ${k}`); };
+  count('China', 14); count('Russia', 14); count('Brazil', 9); count('Germany', 9); count('Lesotho', 1); count('Vatican City', 1);
+  count('San Marino', 1); count('France', 8); count('Netherlands', 2); count('United Kingdom', 1); count('Israel', 5); count('Palestine', 3);
+  count('Democratic Republic of the Congo', 9); count('Austria', 8); count('Spain', 4); count('Denmark', 1); count('Portugal', 1);
+  const only = (n, list) => { if (JSON.stringify(B[id(n)]) !== JSON.stringify(list.map(id).sort())) f(`${n} neighbours are ${B[id(n)].map(nm)}, expected ${list}`); };
+  only('Lesotho', ['South Africa']); only('Vatican City', ['Italy']); only('San Marino', ['Italy']);
+  only('Israel', ['Egypt', 'Jordan', 'Lebanon', 'Palestine', 'Syria']); only('Palestine', ['Egypt', 'Israel', 'Jordan']);
+  only('United Kingdom', ['Ireland']);
+  for (const n of ['North Korea', 'Lithuania', 'Poland']) if (!has('Russia', n)) f(`Russia should border ${n}`);   // Kaliningrad counts
+  if (!has('Spain', 'Morocco')) f('Spain should border Morocco (Ceuta, Melilla)');
+  for (const n of ['Brazil', 'Suriname', 'Guyana']) if (has('France', n)) f(`France must not border ${n} (overseas territory)`);
+  if (has('France', 'Netherlands') || has('United Kingdom', 'Spain') || has('United Kingdom', 'Cyprus')) f('an overseas territory created a border');
+  for (const n of ['Japan', 'Australia', 'New Zealand', 'Iceland', 'Madagascar', 'Cuba', 'Cyprus', 'Taiwan', 'Philippines', 'Sri Lanka', 'Malta', 'Bahrain', 'Fiji', 'Jamaica'])
+    count(n, 0);
+  return `${ids.length} countries, symmetric, sanity cases ok`;
+}
+
+// "Borders" page (world-borders.html): a country is outlined; you type all its neighbours. Rounds of 10 random countries.
+async function testBordersPage(page, file, fails) {
+  const inp = page.locator('#inp'), dlg = page.locator('[role=dialog]');
+  const B = require('../src/data/borders'), C = require('../src/data/countries');
+  const st = () => page.evaluate(() => courterTest.state());
+  const score = async () => Number(await page.locator('#n').textContent());
+  const clear = () => page.evaluate(() => { inp.value = ''; clearTimeout(pend); });
+  const type = async t => { await inp.click(); await page.keyboard.type(t); };
+  const force = async id => { await clear(); await page.evaluate(id => courterTest.force(id), id); };
+  const status = async () => ((await page.locator('#hot').textContent()) || '').trim();
+  const cls = id => page.evaluate(id => byId[id].el.getAttribute('class'), id);
+  const nameOf = id => C.find(c => c.id === id).name;
+  const idOf = n => C.find(c => c.name === n).id;
+  // plain-land check: nothing on the map is green, red or outlined except what the current country shows
+  const marked = () => page.evaluate(() => items.filter(i => /\b(found|miss|target)\b/.test(i.el.getAttribute('class'))).map(i => i.id));
+  const startedAt = Date.now();
+
+  // setup: 10 countries, each with >= 2 neighbours, total = sum of their neighbours
+  const s0 = await st();
+  if (s0.order.length !== 10 || new Set(s0.order).size !== 10) fails.push(`${file}: round has ${s0.order.length} countries, expected 10 distinct`);
+  if (s0.order.some(i => B[i].length < 2)) fails.push(`${file}: a country with fewer than 2 neighbours is in the round`);
+  if (s0.total !== s0.order.reduce((a, i) => a + B[i].length, 0) || Number(await page.locator('#tot').textContent()) !== s0.total) fails.push(`${file}: total ${s0.total} is not the sum of the neighbours`);
+  if (JSON.stringify(s0.nbs.map(n => n.id).sort()) !== JSON.stringify(B[s0.id])) fails.push(`${file}: page neighbours of ${s0.name} differ from borders.js`);
+  const prompt = async () => ((await page.locator('#ask').innerText()) || '').trim().replace(/\s+/g, ' ');
+  if (await prompt() !== `Neighbours of ${s0.name} · 0/${s0.nbs.length}`) fails.push(`${file}: prompt is "${await prompt()}"`);
+  if (!(await page.evaluate(() => document.body.classList.contains('learn')))) fails.push(`${file}: body lacks the learn class`);
+  if ((await marked()).join() !== s0.id) fails.push(`${file}: only ${s0.name} should be outlined, got ${(await marked())}`);
+  const sw = await page.evaluate(id => { const c = getComputedStyle(byId[id].el), o = getComputedStyle(items.find(i => i.id !== id).el); return { s: c.stroke, o: o.stroke, f: c.fill, of: o.fill }; }, s0.id);
+  if (/none/.test(sw.s) || (sw.s === sw.o && sw.f === sw.of)) fails.push(`${file}: outlined country not visible (${JSON.stringify(sw)})`);
+  for (const id of ['give', 'quit', 'reset', 'inp']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) fails.push(`${file}: #${id} is under 44px tall`); }
+  await page.waitForTimeout(400);
+  const framed = await page.evaluate(() => { const s = courterTest.state(); return [byId[s.id], ...s.nbs.map(n => byId[n.id])].map(it => it.cx > view.x && it.cx < view.x + view.w && it.cy > view.y && it.cy < view.y + view.h); });
+  if (framed.some(x => !x)) fails.push(`${file}: map does not frame ${s0.name} and its neighbours`);
+
+  // (a) a country that is not a neighbour does nothing (no score, nothing lit), even on Enter (shake + message)
+  const other = C.find(c => c.id !== s0.id && !B[s0.id].includes(c.id) && !C.some(o => o !== c && [o.name, ...o.aliases].some(n => n.toLowerCase().startsWith(c.name.toLowerCase()))));
+  await type(other.name); await page.waitForTimeout(1050);
+  if (await score() || (await marked()).join() !== s0.id) fails.push(`${file}: non-neighbour "${other.name}" changed the map or score`);
+  await page.keyboard.press('Enter');
+  if (!(await page.evaluate(() => inp.classList.contains('bad'))) || !(await status()).startsWith('Not a neighbour')) fails.push(`${file}: non-neighbour on Enter: status "${await status()}"`);
+  await clear();
+  // the country itself is not its own neighbour
+  await type(s0.name); await page.waitForTimeout(1050);
+  if (await score()) fails.push(`${file}: the outlined country itself counted as a neighbour`);
+  await clear();
+
+  // (b) Niger / Nigeria: Algeria's neighbour "Niger" waits ~900 ms; Enter accepts at once; Chad has both
+  await force(idOf('Algeria')); await type('Niger'); await page.waitForTimeout(300);
+  if ((await cls(idOf('Niger'))).includes('found')) fails.push(`${file}: Niger counted at once; it is a prefix of Nigeria and should wait`);
+  await page.waitForTimeout(900);
+  if (!(await cls(idOf('Niger'))).includes('found')) fails.push(`${file}: Niger not counted after the ~900 ms wait`);
+  await page.evaluate(() => reset()); await force(idOf('Algeria')); await type('Niger'); await page.keyboard.press('Enter');
+  if (!(await cls(idOf('Niger'))).includes('found')) fails.push(`${file}: Enter did not accept Niger immediately`);
+  await page.evaluate(() => reset()); await force(idOf('Chad')); await type('Nigeria'); await page.waitForTimeout(250);
+  if (!(await cls(idOf('Nigeria'))).includes('found')) fails.push(`${file}: Nigeria (Chad) was not accepted straight away`);
+  await clear(); await type('Niger'); await page.waitForTimeout(1250);
+  if (!(await cls(idOf('Niger'))).includes('found') || await score() !== 2) fails.push(`${file}: Niger (Chad) not counted after Nigeria`);
+  await page.evaluate(() => reset());
+  await force(idOf('Mali')); await type('Guinea'); await page.waitForTimeout(300);
+  if ((await cls(idOf('Guinea'))).includes('found')) fails.push(`${file}: Guinea counted at once; it is a prefix of Guinea-Bissau`);
+  await page.waitForTimeout(900);
+  if (!(await cls(idOf('Guinea'))).includes('found')) fails.push(`${file}: Guinea not counted after the wait`);
+  await page.evaluate(() => reset());
+
+  // (c) Skip: missing neighbours turn red (labelled in the list) for ~1.5 s, then the next country; colours are cleared
+  await force(idOf('Germany'));
+  await type('Austria'); await page.waitForFunction(() => Number(document.getElementById('n').textContent) === 1, null, { timeout: 2500 });
+  if (!(await cls(idOf('Austria'))).includes('found') || (await page.locator('#list .chip').first().textContent()) !== 'Austria') fails.push(`${file}: Austria did not turn green with a chip`);
+  if (!(await prompt()).endsWith('1/9')) fails.push(`${file}: prompt did not update to 1/9: "${await prompt()}"`);
+  await clear(); const gerOrder = (await st()).order;
+  await page.click('#give'); await page.waitForTimeout(150);
+  const sk = await st();
+  if (!sk.nbs.every(n => n.found || n.revealed) || sk.nbs.filter(n => n.revealed).length !== 8) fails.push(`${file}: Skip did not reveal the 8 missing neighbours`);
+  if (!(await cls(idOf('Poland'))).includes('miss') || (await page.locator('#list .chip.miss').count()) !== 8) fails.push(`${file}: skipped neighbours are not red / listed`);
+  if (sk.id !== idOf('Germany') || !sk.locked) fails.push(`${file}: Skip moved on at once instead of showing the answer`);
+  await type('Poland'); await page.waitForTimeout(200);
+  if (await score() !== 1) fails.push(`${file}: typing while the answer is shown scored`);
+  await clear();
+  await page.waitForFunction(() => !courterTest.state().locked && courterTest.state().id !== '276', null, { timeout: 3000 }).catch(() => {});
+  const after = await st();
+  if (after.id === idOf('Germany') || after.pos !== sk.pos + 1) fails.push(`${file}: Skip did not move to the next country`);
+  if ((await marked()).join() !== after.id) fails.push(`${file}: previous country's colours were not cleared: ${await marked()}`);
+  if (await page.locator('#list .chip').count()) fails.push(`${file}: chips of the previous country were not cleared`);
+  if (await score() !== 1) fails.push(`${file}: Skip changed the score`);
+
+  // (d) a neighbour of the PREVIOUS country does nothing now (unless it is also a neighbour of this one)
+  const stray = sk.nbs.map(n => n.id).find(i => !after.nbs.some(n => n.id === i) && i !== after.id && !C.some(o => o.id !== i && [o.name, ...o.aliases].some(n => n.toLowerCase().startsWith(nameOf(i).toLowerCase()))));
+  if (!stray) fails.push(`${file}: no stray neighbour to test`);
+  else {
+    const sc = await score();
+    await type(nameOf(stray)); await page.waitForTimeout(1050);
+    if (await score() !== sc || (await marked()).join() !== after.id) fails.push(`${file}: ${nameOf(stray)} (a neighbour of the previous country) counted for ${after.name}`);
+    await clear();
+  }
+
+  // (e) Give up ends the round: results card with "Country: neighbour, ..." lines; Reset starts a fresh round
+  await page.evaluate(() => reset());
+  await force(idOf('Germany')); await type('France'); await page.waitForFunction(() => Number(document.getElementById('n').textContent) === 1, null, { timeout: 2500 });
+  await page.click('#quit');
+  const gu = await st();
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  const totalAll = await page.evaluate(() => courterTest.state().total);
+  const items0 = await page.locator('#res-miss-list li').allTextContents();
+  const germanyLine = items0.find(l => l.startsWith('Germany: '));
+  if (!gu.over || !germanyLine || germanyLine.includes('France') || !germanyLine.includes('Austria')) fails.push(`${file}: Give up missed list wrong: ${JSON.stringify(items0.slice(0, 2))}`);
+  const missedN = items0.reduce((a, l) => a + l.split(': ')[1].split(', ').length, 0);
+  if (missedN !== totalAll - 1) fails.push(`${file}: Give up counted ${missedN} missed, expected ${totalAll - 1}`);
+  const txt = (await dlg.textContent()) || '';
+  if (!txt.includes(`1 / ${totalAll}`)) fails.push(`${file}: results card lacks 1 / ${totalAll}: "${txt.slice(0, 80)}"`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => reset());
+  const r = await st();
+  if (r.over || r.score || r.pos || await score() || await page.locator('#list .chip').count() || (await marked()).join() !== r.id) fails.push(`${file}: Reset did not start a clean round`);
+  if (r.order.join() === s0.order.join() && r.order.join() === gu.order.join()) fails.push(`${file}: Reset kept the same round`);
+  await page.evaluate(() => reset());
+
+  // full round, every neighbour of all 10 countries typed letter by letter, to total/total and the results card
+  const first = await st(), total = first.total; let typed = 0;
+  for (let k = 0; k < 10; k++) {
+    const cur = await st();
+    if (cur.over || !cur.id) { fails.push(`${file}: round ended after ${k} countries`); break; }
+    for (const n of cur.nbs) {
+      const before = await score();
+      await type(n.name);
+      try { await page.waitForFunction(b => Number(document.getElementById('n').textContent) > b, before, { timeout: 2500 }); } catch { fails.push(`${file}: "${n.name}" did not light up for ${cur.name}`); break; }
+      typed++;
+    }
+    if (await score() !== (await st()).score) fails.push(`${file}: score mismatch`);
+    try { await page.waitForFunction(id => courterTest.state().over || courterTest.state().id !== id, cur.id, { timeout: 3000 }); } catch { fails.push(`${file}: did not move on after ${cur.name}`); break; }
+  }
+  const fin = await score(), done = (await page.locator('#done').textContent()) || '';
+  if (fin !== total || typed !== total || !done.startsWith(`All ${total} neighbours`)) fails.push(`${file}: final score ${fin}/${total} (typed ${typed}), "${done}"`);
+  await dlg.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+  const ctxt = (await dlg.textContent()) || '';
+  if (!ctxt.includes(`${total} / ${total}`) || !ctxt.includes('100%') || !ctxt.includes('Perfect')) fails.push(`${file}: results card text "${ctxt.slice(0, 90)}"`);
+  const rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:world-borders') || 'null');
+  if (!rec || rec.best < total || rec.total < 1) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  if (!(await page.evaluate(() => document.getElementById('time').textContent !== '0:00'))) fails.push(`${file}: timer did not run`);
+  return `10 countries, ${typed} neighbours typed to ${fin}/${total}`;
+}
+
 (async () => {
   const filters = process.argv.slice(2);
   if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
@@ -1085,6 +1261,7 @@ async function testCurrpickPage(page, file, fails) {
   const context = await browser.newContext({ ...devices['iPhone 14 Pro'] }); // mobile first
   const fails = [];
   let dailyRan = false;
+  if (!filters.length || filters.some(w => 'borders'.includes(w) || w.includes('borders'))) { const b = fails.length; const r = testBordersData(fails); console.log(`${fails.length > b ? 'FAIL' : 'PASS'}  src/data/borders.js     ${r}`); }
 
   // Home page: every link must point at a page that exists.
   if (!filters.length) {
@@ -1143,7 +1320,7 @@ async function testCurrpickPage(page, file, fails) {
     let summary;
     try {
       const mode = await page.evaluate(() => DATA.mode);
-      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);

@@ -263,6 +263,8 @@ const LEARN = DATA.mode === 'learn';   // "learn": one place is outlined on the 
 if (LEARN) document.body.classList.add('learn');
 const CURR = DATA.mode === 'currency';   // "currencies": the page shows a currency unit as text; you type its country (flags skeleton, text prompt)
 if (CURR) document.body.classList.add('curr');
+const BORD = DATA.mode === 'borders';   // "borders": name all the land neighbours of a country (learn skeleton: prompt line, typed answers, Skip / Give up)
+if (BORD) document.body.classList.add('learn', 'bord');
 const TYPED = FLAGS || LEARN || CURR;   // the typed-answer-for-the-current-target modes
 const CPICK = DATA.mode === 'currpick';   // "pick the currency": like pick the flag, but the four choices are currency names
 const FPICK = DATA.mode === 'flagpick' || CPICK;   // "pick the flag": the page names a country and outlines it on the map; you pick its flag (or currency) from 4
@@ -325,7 +327,7 @@ function fitSize() {
   const cw = svg.clientWidth || 400, ih = window.innerHeight, iw = window.innerWidth;
   const natural = cw * H / W;
   let h = natural;
-  if (ih > iw && iw < 700) { const sm = HOT || TYPED || FPICK, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
+  if (ih > iw && iw < 700) { const sm = HOT || TYPED || FPICK || BORD, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
   svg.style.height = Math.round(h) + 'px';
   aspect = (svg.clientHeight || h) / (svg.clientWidth || cw);
 }
@@ -536,6 +538,7 @@ function markFound(it) {
 }
 function finish(gaveUp) {
   if (HOT) return finishHot(gaveUp);
+  if (BORD) return finishBord(gaveUp);
   over = true; stop(); inp.disabled = true; inp.blur();
   if (TYPED || FPICK) { askEl.classList.add('fin'); targetEl.textContent = 'All done'; quitBtn.hidden = true; }
   if (LEARN) highlight(null);
@@ -601,8 +604,8 @@ let againBtn = document.getElementById('res-again');
 let lastRes = null, shareTimer = null;
 let resT = 0;
 function showResults(n, secs, saved, delay) {
-  const total = pool.length, perfect = n === total;
-  lastRes = { n, secs };
+  const total = BORD ? bordTotal : pool.length, perfect = n === total;
+  lastRes = { n, secs, total };
   document.getElementById('res-h').textContent = perfect ? 'Perfect!' : 'Quiz over';
   document.getElementById('res-sub').textContent = DATA.heading;
   document.getElementById('res-score').textContent = n + ' / ' + total;
@@ -613,10 +616,10 @@ function showResults(n, secs, saved, delay) {
   if (saved.isNew) bestEl.textContent = 'New best!';
   else if (r.best > 0) bestEl.textContent = 'Best: ' + r.best + ' / ' + total + (r.bestTime != null ? ' in ' + fmt(r.bestTime) : '');
   else bestEl.textContent = '';
-  const missed = pool.filter(it => !it.found), ul = document.getElementById('res-miss-list');
+  const missed = BORD ? bordMissed : pool.filter(it => !it.found), ul = document.getElementById('res-miss-list');
   ul.innerHTML = '';
-  for (const it of missed) { const li = document.createElement('li'); li.textContent = tipText(it); ul.append(li); }
-  document.getElementById('res-miss-h').textContent = 'Missed (' + missed.length + ')';
+  for (const it of missed) { const li = document.createElement('li'); li.textContent = BORD ? it.t.name + ': ' + it.names.join(', ') : tipText(it); ul.append(li); }
+  document.getElementById('res-miss-h').textContent = BORD ? 'Missed neighbours (' + missed.reduce((a, m) => a + m.names.length, 0) + ')' : 'Missed (' + missed.length + ')';
   document.getElementById('res-miss').style.display = missed.length ? '' : 'none';
   shareBtn.textContent = 'Share';
   clearTimeout(resT);
@@ -626,7 +629,7 @@ function openResults() { clearTimeout(resT); resEl.classList.add('on'); againBtn
 function closeResults() { if (!resEl.classList.contains('on')) return; resEl.classList.remove('on'); giveBtn.focus(); }
 function shareText() {
   if (lastRes.hot) return hotShareText();
-  return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + pool.length + ' in ' + fmt(lastRes.secs) + '\n' +
+  return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + (lastRes.total || pool.length) + ' in ' + fmt(lastRes.secs) + '\n' +
     (/^https?:/.test(location.href) ? location.href + '\n' : '');
 }
 function copyText(text) {
@@ -658,7 +661,7 @@ function reset() {
   stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
   document.getElementById('res-miss').style.display = '';
   nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on');
-  clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE || TYPED || FPICK ? 'Skip' : 'Give up'; quitBtn.hidden = false; clearTimeout(pend); clearTimeout(shareTimer);
+  clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE || TYPED || FPICK || BORD ? 'Skip' : 'Give up'; quitBtn.hidden = false; clearTimeout(pend); clearTimeout(shareTimer);
   inp.disabled = false; inp.value = '';
   for (const it of items) {
     it.found = it.revealed = false; it.gd = null; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
@@ -666,7 +669,7 @@ function reset() {
     if (it.lbl) { it.lbl.remove(); it.lbl = null; }
   }
   document.getElementById('zfit').click();
-  if (PLACE || TYPED || FPICK) placeReset(); else if (HOT) hotReset();
+  if (PLACE || TYPED || FPICK) placeReset(); else if (BORD) bordReset(); else if (HOT) hotReset();
   if (!PLACE && !FPICK) inp.focus();
 }
 document.getElementById('reset').onclick = reset;
@@ -697,13 +700,14 @@ function check(final) {
   }
   start(); markFound(hit);
 }
-inp.addEventListener('input', () => { if (inp.value.trim()) start(); (HOT ? checkHot : check)(false); });
+inp.addEventListener('input', () => { if (inp.value.trim()) start(); (HOT ? checkHot : BORD ? checkBord : check)(false); });
 inp.addEventListener('keydown', e => {
   if (e.key === 'Enter') {
-    const before = count; (HOT ? checkHot : check)(true);
+    const before = count; (HOT ? checkHot : BORD ? checkBord : check)(true);
     if (count === before && inp.value) {
       inp.classList.add('bad'); setTimeout(() => inp.classList.remove('bad'), 300);
       if (TYPED && byKey(norm(inp.value))) hot('Not that one', 'bad', 'close');   // a real country, but not this flag's
+      if (BORD && byKey(norm(inp.value))) hot('Not a neighbour of ' + bordCur().name, 'bad', 'close');
     }
   }
 });
@@ -859,7 +863,7 @@ function next() {
   pos++; tries = 0; lastKm = null;
   if (pos >= order.length) { finish(); targetEl.textContent = 'Done'; } else showTarget();
 }
-document.getElementById('give').textContent = PLACE || TYPED || FPICK ? 'Skip' : 'Give up';
+document.getElementById('give').textContent = PLACE || TYPED || FPICK || BORD ? 'Skip' : 'Give up';
 if (PLACE) {
   // In this mode the first button skips the current place (it is shown in red) instead of ending the game.
   document.getElementById('give').onclick = () => {
@@ -896,6 +900,149 @@ if (PLACE) {
     pick(+e.key - 1);
   });
   placeReset();
+}
+
+// ---------- "borders" mode ----------
+// A round is 10 countries picked at random from those with at least 2 land neighbours (DATA.quiz[].nb, from src/data/borders.js).
+// The country is outlined in the accent colour and the map frames it plus its neighbours. You type the neighbours' names
+// (same strict matching and ~0.9 s short-name wait as the other pages); only neighbours of the current country count.
+// Score = neighbours found / neighbours across the 10 countries. Skip shows the missing ones in red for 1.5 s and moves on;
+// Give up ends the round (everything not found counts as missed).
+const ROUND = 10, BORD_PAUSE = 700, BORD_SKIP = 1500;
+let bordOrder = [], bordPos = 0, bordTotal = 0, bordMissed = [], bordNb = [], bordTouched = [], bordLocked = false, bordT = 0;
+if (BORD) { for (const it of items) it.nbs = (it.nb || []).map(id => byId[id]); }
+function bordCur() { return over ? null : bordOrder[bordPos] || null; }
+function bordLeft(t) { return t.nbs.filter(n => !n.found); }
+function bordPrompt() {
+  const t = bordCur();
+  askEl.classList.toggle('fin', !t); targetEl.textContent = '';
+  if (t) askEl.querySelector('span').textContent = `Neighbours of ${t.name} · ${t.nbs.length - bordLeft(t).length}/${t.nbs.length}`;
+}
+// Zoom so the country and all its neighbours fit (giant or antimeridian-wrapped shapes are capped so they don't stretch the frame).
+function bordView(t) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const cap = .22 * W;
+  for (const it of [t, ...t.nbs]) {
+    const hw = Math.min(it.w / 2, cap), hh = Math.min(it.h / 2, cap);
+    x0 = Math.min(x0, it.cx - hw); x1 = Math.max(x1, it.cx + hw); y0 = Math.min(y0, it.cy - hh); y1 = Math.max(y1, it.cy + hh);
+  }
+  const bw = (x1 - x0) * 1.2, bh = (y1 - y0) * 1.2;
+  const w = Math.max(W / 9, MINW, Math.min(W, Math.max(bw, bh / aspect)));
+  return clampXY((x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w * aspect / 2, w);
+}
+function bordClear() {   // back to plain land for the previous country and its neighbours
+  highlight(null);
+  for (const it of bordTouched) {
+    it.found = it.revealed = false; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
+    if (it.ring) it.ring.setAttribute('class', 'ring');
+    if (it.lbl) { it.lbl.remove(); it.lbl = null; }
+  }
+  bordTouched = []; listEl.textContent = '';
+}
+function bordShow() {
+  const t = bordCur();
+  bordClear(); inp.value = ''; clearTimeout(pend);
+  if (!t) return;
+  bordTouched = [t, ...t.nbs];
+  highlight(t); bordPrompt(); hot(`Country ${bordPos + 1} of ${bordOrder.length}`);
+  if (laidOut) animateTo(bordView(t));
+}
+function bordReset() {
+  clearTimeout(bordT); bordLocked = false; bordTouched = [...bordTouched, ...bordOrder.flatMap(t => [t, ...t.nbs])];
+  const elig = items.filter(it => it.nbs.length >= 2);
+  bordOrder = shuf(elig).slice(0, ROUND); bordPos = 0; bordMissed = [];
+  bordTotal = bordOrder.reduce((a, t) => a + t.nbs.length, 0);
+  document.getElementById('tot').textContent = bordTotal;
+  askEl.querySelector('span').textContent = '';
+  bordShow();
+}
+function bordMark(it) {
+  it.found = true; count++; nEl.textContent = count; bar.style.width = (count / bordTotal * 100) + '%';
+  it.el.classList.add('found'); pulse(it);
+  if (it.ring) it.ring.classList.add('found');
+  addLabel(it);
+  const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = it.name; listEl.prepend(chip);
+  showTip(it.name);
+}
+function bordNext() {
+  bordPos++;
+  if (bordPos >= bordOrder.length) { finish(false); } else bordShow();
+}
+function checkBord(final) {
+  const v = norm(inp.value), t = bordCur();
+  if (!v || !t || bordLocked) return;
+  const hit = byKey(v);
+  if (!hit || !t.nbs.includes(hit)) return;   // only the current country's neighbours count
+  // a full answer that is also the start of another country's name (Niger / Nigeria): wait 0.9 s in case you keep typing
+  const longer = items.some(it => it !== hit && it.keys.some(k => k.startsWith(v) && k !== v));
+  if (longer && !final) {
+    clearTimeout(pend);
+    pend = setTimeout(() => { if (norm(inp.value) === v) checkBord(true); }, 900);
+    return;
+  }
+  inp.value = '';
+  if (hit.found) { pulse(hit); showTip(hit.name + ' (already found)'); return; }
+  start(); bordMark(hit); bordPrompt(); hot(hit.name, 'good', 'check');
+  if (!bordLeft(t).length) {   // all of this country's neighbours: short pause, then the next country
+    bordLocked = true; bordT = setTimeout(() => { bordLocked = false; bordNext(); }, BORD_PAUSE);
+  }
+}
+function bordReveal(t) {   // the neighbours still missing, in red and labelled
+  const left = bordLeft(t);
+  for (const it of left) {
+    it.revealed = true; it.el.classList.add('miss'); pulse(it);
+    if (it.ring) it.ring.classList.add('miss'); addLabel(it);
+    const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = it.name; listEl.append(chip);
+  }
+  return left;
+}
+function finishBord(gaveUp) {
+  const wasLocked = bordLocked;   // locked = this country was already skipped (its misses recorded) or completed
+  clearTimeout(bordT); clearTimeout(pend); bordLocked = false;
+  const t = bordCur();
+  if (gaveUp && t) {
+    if (!wasLocked) { const left = bordReveal(t); if (left.length) bordMissed.push({ t, names: left.map(n => n.name) }); }
+    for (const u of bordOrder.slice(bordPos + 1)) bordMissed.push({ t: u, names: u.nbs.map(n => n.name) });
+  }
+  over = true; stop(); inp.disabled = true; inp.blur();
+  askEl.classList.add('fin'); targetEl.textContent = 'All done'; quitBtn.hidden = true;
+  highlight(null);
+  const secs = Math.floor((Date.now() - t0) / 1000), n = count;
+  doneEl.textContent = n === bordTotal ? `All ${bordTotal} neighbours found in ${fmt(secs)}.` : `You found ${n} of ${bordTotal} neighbours in ${fmt(secs)}.${gaveUp ? ' The ones missing in this country are in red.' : ''}`;
+  doneEl.classList.add('on');
+  giveBtn.textContent = 'Results';
+  const old = readBest(), oldBest = old && Number.isFinite(old.best) ? old.best : 0;
+  const isNew = n > oldBest;
+  // totals differ from round to round, so keep the total of the best round; no best time (rounds are not comparable)
+  const rec = { best: Math.max(oldBest, n), total: isNew || !old || !Number.isFinite(old.total) ? bordTotal : old.total, bestTime: null,
+    plays: (old && Number.isFinite(old.plays) ? old.plays : 0) + 1, last: new Date().toISOString() };
+  try { localStorage.setItem(BEST_KEY, JSON.stringify(rec)); } catch (e) {}
+  showResults(n, secs, { isNew, rec }, 0);
+}
+if (BORD) {
+  const keep = b => { b.addEventListener('pointerdown', e => e.preventDefault()); b.addEventListener('mousedown', e => e.preventDefault()); };
+  keep(giveBtn); keep(quitBtn);
+  giveBtn.onclick = () => {
+    if (over) return openResults();
+    const t = bordCur(); if (!t || bordLocked) return;
+    start(); bordLocked = true; inp.value = ''; clearTimeout(pend);
+    const left = bordReveal(t);
+    if (left.length) bordMissed.push({ t, names: left.map(n => n.name) });
+    hot(left.length ? `Missed: ${left.map(n => n.name).join(', ')}` : 'Done', 'bad', 'close');
+    bordT = setTimeout(() => { bordLocked = false; bordNext(); }, left.length ? BORD_SKIP : BORD_PAUSE);
+    if (!inp.disabled) inp.focus();
+  };
+  quitBtn.onclick = () => { if (!over) { start(); finish(true); } };
+  inp.setAttribute('aria-label', 'Type a neighbouring country');
+  bordReset();
+  // used by the tests: read the round, or make a country the current one
+  window.courterTest = {
+    state: () => { const t = bordCur(); return { over, locked: bordLocked, pos: bordPos, total: bordTotal, score: count, id: t && t.id, name: t && t.name,
+      nbs: t ? t.nbs.map(n => ({ id: n.id, name: n.name, found: n.found, revealed: n.revealed })) : [], order: bordOrder.map(o => o.id) }; },
+    force: id => { const t = byId[id], i = bordOrder.indexOf(t); if (i >= 0) bordOrder.splice(i, 1); bordOrder.splice(bordPos, 0, t);
+      bordTotal = bordOrder.reduce((a, o) => a + o.nbs.length, 0); document.getElementById('tot').textContent = bordTotal; bordShow(); },
+    nb: id => byId[id].nbs.map(n => n.name),
+  };
 }
 
 // ---------- "hot and cold" mode ----------
@@ -1151,6 +1298,7 @@ if (HOT) {
 
 relayout(true);
 if (FPICK || LEARN) { laidOut = true; if (current()) animateTo(viewOn(current())); }
+if (BORD) { laidOut = true; if (bordCur()) animateTo(bordView(bordCur())); }
 if (!PLACE && !FPICK) inp.focus();
 </script>
 <script>(function () {
