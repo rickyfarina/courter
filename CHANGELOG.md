@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-01 (fourth run)
+
+**What changed**
+- New game: **Hot and cold**. The app hides a mystery country. Type any country to guess. Each guess lights up on the map in a colour that shows how close it is: dark red if it shares a border with the mystery country, then orange, yellow, blue, and pale icy blue if it's on the other side of the world. Under the map, your guesses are listed closest first with the distance in km. Tap a row to jump to that country on the map. Guess the mystery country and it turns green.
+- Hot and cold has its own card on the home page, which shows your best result (fewest guesses). The results card shows how many guesses you made, your time and your closest miss. Share copies a row of coloured squares, one per guess.
+- New icons. The map's +, − and "fit" buttons, the theme button, the home-page cards and the "place it" hints now all use one matching set of simple line icons instead of text symbols.
+- The map's zoom buttons are bigger (44 px), so they're easier to hit with a thumb.
+- Tapping the sun/moon theme button while typing no longer closes the phone keyboard.
+
+**What to try**
+- Open Hot and cold from the home page. Start with a big country (Russia, Brazil) and follow the colours towards red.
+- Tap a row in the guess list to see that country on the map.
+- Win a round, then check the home page shows "Best N guesses".
+- Start typing a country, tap the theme button, and check the keyboard stays open.
+
+**Known issues**
+- Distances are measured between the nearest borders, so an island country never "borders" anything. Its neighbours across the sea show as orange instead (for example Cyprus and Turkey are 100 km apart).
+- On a phone, the top of the Hot and cold page is a little tall, because "Mystery country" sits on its own row. The map is a bit shorter on this page so that a few guesses fit below it.
+- The theme-button keyboard fix was tested in a desktop browser that pretends to be a phone, not on a real iPhone yet.
+
 ## 2026-12-01 (third run)
 
 **What changed**

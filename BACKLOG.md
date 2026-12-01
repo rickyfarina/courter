@@ -25,11 +25,11 @@ The user can reorder or add items at any time.
 - [x] Taller default map on portrait phones; auto-zoom to a continent on the world quiz
 - [x] Stroke-width scaling on every page (the world page already does it)
 - [x] Polished found animation (pulse plus a color fill) and a satisfying completion animation
-- [ ] Use an inline SVG icon set; no emoji in the UI chrome
+- [x] Use an inline SVG icon set; no emoji in the UI chrome
 
 ## New game modes
 - [x] **Place it:** the app names a country or state and you tap it on the map; wrong taps show the correct one
-- [ ] **Hot and cold:** guess a country by name; each guess colors it from icy blue to red by distance to the hidden target, and the guess list is sorted by distance
+- [x] **Hot and cold:** guess a country by name; each guess colors it from icy blue to red by distance to the hidden target, and the guess list is sorted by distance
 - [ ] **Flags:** add flag images (free, public-domain SVGs bundled locally, for example from the `flag-icons` npm package); a flag quiz (see the flag, type the country) and a reverse mode
 - [ ] **Currencies:** add currency data; a quiz to type the country for a currency, or the reverse
 - [ ] **Learn mode:** flash a highlighted country and ask for its name (the reverse of the main quiz)
@@ -46,8 +46,6 @@ The user can reorder or add items at any time.
 
 ## Ideas added by agents
 <!-- Agents: add new ideas here -->
-- Zoom buttons on the map are 36 px; bump them to 44 px touch targets (and swap the text glyphs for the SVG icon set).
-- Tapping the theme button mid-quiz closes the phone keyboard; consider re-focusing the input afterwards on typing pages.
 - Self-host the Outfit font file in docs/ so the app looks identical offline (removes the only network request).
 - Light theme: the green "found" colour on the light background is about 3.3:1 contrast; darken `--found` slightly for small text.
 - Results card: on 100% runs, add a short confetti-free celebration (pulse the score tile) and show the previous best time beside the new one.
@@ -57,3 +55,8 @@ The user can reorder or add items at any time.
 - World quiz: a small per-continent counter on each continent chip (for example "Europe 12/45").
 - Continent boxes for the world map are worked out from country centres; a hand-tuned box per continent (stored in regions.js) would frame Europe and Oceania more tightly.
 - Portrait phones: the hint text under the map is now below the fold; consider a collapsible "How to play" line instead.
+- Hot and cold: a "Daily" version with one seeded mystery country per day would tie in neatly with the Daily challenge item.
+- Hot and cold: an optional hint after 10 guesses (for example the continent of the mystery country).
+- Hot and cold: the header is tall on phones because "Mystery country" takes its own row; it could share the row with the guess count.
+- Hot and cold: island countries never get "Borders it". Treating sea neighbours within ~150 km as close (or showing a direction arrow) would make island targets fairer.
+- Make the guess list on Hot and cold a proper list for screen readers (role="list" and announce each new guess's distance).

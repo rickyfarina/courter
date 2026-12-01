@@ -8,7 +8,7 @@ Every quiz is a single web page with all its map data built in. There is no
 server and nothing is downloaded while you play, so it can be hosted for free as
 plain files.
 
-## What's included (21 quizzes)
+## What's included (22 quizzes)
 
 | Quiz | Pages | Answers |
 |---|---|---|
@@ -17,6 +17,7 @@ plain files.
 | US states | `us-states.html` | 50 |
 | US state capitals | `us-capitals.html` | 50 |
 | Place it on the map | the six world regions + US states | same counts |
+| Hot and cold | `world-hotcold.html` | find 1 mystery country out of 197 |
 
 `docs/index.html` is the home page, with a link to every quiz.
 
@@ -51,6 +52,13 @@ In **place it** mode, a wrong tap tells you roughly how many km off you were,
 which direction to go, and whether you got warmer or colder. After 3 wrong taps
 the answer is shown in red and the next place comes up. "Skip" does the same
 straight away. Double-tap zoom is off in this mode, because every tap is a guess.
+
+In **hot and cold**, a mystery country is picked at random. Type any country's
+full name to guess. Each guess is coloured by how far it is from the mystery
+country, measured between the nearest borders (worked out once by the build, so
+nothing is calculated over the internet): dark red means it shares a border, then
+orange, yellow, blue, and pale icy blue for 6,000 km or more. The list under the
+map shows your guesses, closest first. Fewest guesses is your best score.
 
 ## Build it
 
@@ -131,6 +139,7 @@ src/
   template.html     the whole quiz page (look, map controls, game logic)
   index.html        the home page template
   match.js          the answer-matching rules (pasted into every page by the build)
+  icons.js          the inline SVG icons, used in pages as __ICON_name__
   regions.js        map settings per region: area shown, projection, small-country rings
   data/
     countries.js    the 197 countries: name, aliases, capital, capital aliases, region, flag, currency
