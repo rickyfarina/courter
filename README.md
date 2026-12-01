@@ -107,6 +107,14 @@ of green and red squares. Area is total area (land and inland water) and populat
 judgement call (France with its overseas departments, Denmark without Greenland, Morocco without Western Sahara, ...)
 is in `src/data/NOTES.md`.
 
+## Install on your phone
+
+Courter is an installable app (PWA). On an iPhone, open the site in Safari, tap Share, then Add to Home Screen. On Android, open it in Chrome and tap Install app.
+
+It works offline for the home page and for any quiz you have opened before (quiz pages are saved the first time you visit them). The Outfit font is bundled with the site (`docs/fonts/`, SIL OFL licence alongside), so nothing at all is downloaded from other sites.
+
+The app icons are drawn from `src/assets/logo.svg`; `npm run icons` regenerates the PNGs (it needs Playwright; the build only copies them). The service worker (`src/sw.js`) gets a new cache name from a hash of `docs/` on every build, so updates reach installed copies automatically.
+
 ## Build it
 
 You need [Node.js](https://nodejs.org) (the LTS version is fine). In a terminal

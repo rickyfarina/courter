@@ -1646,6 +1646,85 @@ async function testKeyboard(browser, fails) {
   return 'europe Tab order + focus rings + dialog focus / Escape, flagpick by Tab + Enter, reduced motion';
 }
 
+// Installable app + offline: serves docs/ over http on a free local port (service workers need http, not file://) and checks
+// the manifest, icons, service worker, that nothing is fetched from another host, and that the home page and one quiz
+// open and play with the network switched off.
+async function testPWA(browser, fails) {
+  const http = require('http');
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
+  const server = http.createServer((req, res) => {
+    let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (rel.endsWith('/')) rel += 'index.html';
+    const file = path.join(DOCS, rel);
+    const type = TYPES[path.extname(file)];
+    if (!file.startsWith(DOCS + path.sep) || !type || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'Content-Type': type });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}/`;
+  const context = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+  try {
+    const page = await context.newPage();
+    const errors = [], outside = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+    page.on('request', r => { if (new URL(r.url()).hostname !== '127.0.0.1') outside.push(r.url()); });
+
+    await page.goto(base + 'index.html');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    if (!await page.evaluate(() => !!navigator.serviceWorker.controller)) { await page.reload(); await page.waitForFunction(() => !!navigator.serviceWorker.controller); }
+    await page.goto(base + 'europe.html');
+    await page.waitForLoadState('load');
+
+    // manifest + icons
+    const man = await (await context.request.get(base + 'manifest.webmanifest')).json();
+    if (man.name !== 'Courter — geography quizzes' || man.short_name !== 'Courter' || man.start_url !== './' || man.display !== 'standalone') fails.push(`pwa: manifest fields are wrong: ${JSON.stringify(man)}`);
+    if (!(man.icons || []).some(i => i.purpose === 'maskable') || !(man.icons || []).some(i => i.purpose === 'any' && i.sizes === '192x192') || !(man.icons || []).some(i => i.purpose === 'any' && i.sizes === '512x512')) fails.push('pwa: manifest needs 192 and 512 "any" icons and a maskable one');
+    for (const ic of man.icons || []) {
+      if (/^\/|^[a-z]+:/i.test(ic.src)) fails.push(`pwa: icon path ${ic.src} is not relative`);
+      const r = await context.request.get(base + ic.src);
+      const b = await r.body();
+      const isPng = b.length > 24 && b.subarray(1, 4).toString() === 'PNG';
+      if (r.status() !== 200 || !isPng) { fails.push(`pwa: icon ${ic.src} is not a 200 PNG`); continue; }
+      const size = `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`;
+      if (size !== ic.sizes) fails.push(`pwa: icon ${ic.src} is ${size}, manifest says ${ic.sizes}`);
+    }
+    for (const f of ['icons/favicon.svg', 'icons/apple-touch-icon.png', 'fonts/outfit-latin-wght.woff2', 'fonts/LICENSE'])
+      if (!fs.existsSync(path.join(DOCS, f))) fails.push(`pwa: docs/${f} is missing`);
+
+    // service worker source
+    const sw = fs.readFileSync(path.join(DOCS, 'sw.js'), 'utf8');
+    if (sw.includes('__VERSION__') || !/courter-[0-9a-f]{8,}/.test(sw)) fails.push('pwa: sw.js has no real cache name');
+
+    // online, a page that is not saved yet must load as itself (not fall back to the home page)
+    await page.goto(base + 'asia.html');
+    const homeTitle = /<title>(.*?)<\/title>/.exec(fs.readFileSync(path.join(DOCS, 'index.html'), 'utf8'))[1];
+    if (await page.title() === homeTitle) fails.push('pwa: asia.html loaded as the home page');
+    if (await page.locator('#inp').count() !== 1) fails.push('pwa: asia.html did not load as a quiz page');
+
+    // go offline: both pages must still render and play
+    await context.setOffline(true);
+    await page.goto(base + 'index.html');
+    if (await page.locator('a.rb').count() < 20) fails.push('pwa: offline index.html shows no game cards');
+    if (!await page.evaluate(() => document.fonts.check('16px Outfit'))) fails.push('pwa: Outfit font is not loaded from the local file');
+    await page.goto(base + 'europe.html');
+    await page.locator('#inp').fill('France');
+    await page.waitForFunction(() => document.getElementById('n').textContent === '1', null, { timeout: 5000 }).catch(() => {});
+    const score = (await page.locator('#n').textContent()).trim();
+    if (score !== '1') fails.push(`pwa: offline europe.html: typing France gave score "${score}"`);
+    await page.reload();
+    if (await page.locator('#inp').count() !== 1) fails.push('pwa: offline reload of europe.html did not render');
+
+    for (const e of errors) fails.push('pwa: ' + e);
+    for (const u of outside) fails.push('pwa: request to another host: ' + u);
+  } finally {
+    await context.close();
+    await new Promise(r => server.close(r));
+  }
+  return 'manifest + icons, service worker, no outside requests, index + europe offline';
+}
+
 (async () => {
   const filters = process.argv.slice(2);
   if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
@@ -1705,7 +1784,7 @@ async function testKeyboard(browser, fails) {
 
   for (const f of ['index.html', 'europe.html']) if (!filters.length && fs.existsSync(path.join(DOCS, f))) await testTheme(context, f, fails);
 
-  for (const [word, name, fn] of [['a11y', 'accessibility (axe)  ', testA11y], ['a11y', 'accessibility markup ', testA11yStructure], ['keyboard', 'keyboard play       ', testKeyboard]])
+  for (const [word, name, fn] of [['pwa', 'installable + offline  ', testPWA], ['a11y', 'accessibility (axe)  ', testA11y], ['a11y', 'accessibility markup ', testA11yStructure], ['keyboard', 'keyboard play       ', testKeyboard]])
     if (!filters.length || filters.some(w => word.includes(w) || w.includes(word) || (word === 'a11y' && /^(axe|access)/.test(w)))) {
       const t0 = Date.now(), before = fails.length;
       const r = await fn(browser, fails).catch(e => { fails.push(`${name.trim()}: crashed: ${e.message}`); return 'crashed'; });

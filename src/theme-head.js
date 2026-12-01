@@ -6,3 +6,14 @@
   }
   document.documentElement.dataset.theme = t;
 })();
+
+// Offline support: register the service worker (sw.js) on real web pages only, never on file://.
+(function () {
+  try {
+    if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  } catch (e) {}
+})();

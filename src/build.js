@@ -9,6 +9,7 @@
 //   3. pairs each shape with its entry from src/data/*.js,
 //   4. pastes the result into src/template.html, once per quiz mode (names, capitals, ...).
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const topojson = require('topojson-client');
 const d3 = require('d3-geo');
@@ -405,13 +406,65 @@ function copyFlags() {
   console.log(`flags/: ${codes.length} flags + LICENSE`);
 }
 
+// ---------- app assets: font, icons, manifest, service worker ----------
+// The Outfit font (OFL) is served from the site itself, so no page loads anything from another host.
+function copyAppAssets() {
+  const font = path.join(__dirname, '..', 'node_modules', '@fontsource-variable', 'outfit');
+  const woff = path.join(font, 'files', 'outfit-latin-wght-normal.woff2');
+  if (!fs.existsSync(woff)) throw new Error('@fontsource-variable/outfit is not installed (expected ' + woff + '); run "npm install"');
+  fs.mkdirSync(path.join(OUT, 'fonts'), { recursive: true });
+  fs.copyFileSync(woff, path.join(OUT, 'fonts', 'outfit-latin-wght.woff2'));
+  fs.copyFileSync(path.join(font, 'LICENSE'), path.join(OUT, 'fonts', 'LICENSE'));
+
+  // App icons (made by "npm run icons") are checked in under src/assets/; here they are only copied.
+  const assets = path.join(__dirname, 'assets');
+  fs.mkdirSync(path.join(OUT, 'icons'), { recursive: true });
+  fs.copyFileSync(path.join(assets, 'logo.svg'), path.join(OUT, 'icons', 'favicon.svg'));
+  for (const f of ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) fs.copyFileSync(path.join(assets, f), path.join(OUT, 'icons', f));
+
+  // All paths are relative so the site works under a sub-path such as /courter/.
+  const manifest = {
+    name: 'Courter \u2014 geography quizzes', short_name: 'Courter',
+    description: 'Mobile-first geography map quizzes: name countries, capitals, flags and more.',
+    id: './', start_url: './', scope: './', display: 'standalone', orientation: 'portrait',
+    background_color: '#0d1117', theme_color: '#0d1117',
+    icons: [
+      { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  };
+  fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
+}
+
+// The service worker's cache name is a short hash of every other file in docs/ (names and contents, in a fixed order),
+// so any change to the site gives a new cache and an unchanged rebuild gives the same one. Run last.
+function buildServiceWorker() {
+  const files = [];
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p); else if (p !== path.join(OUT, 'sw.js')) files.push(p);
+    }
+  })(OUT);
+  const hash = crypto.createHash('sha1');
+  for (const f of files) hash.update(path.relative(OUT, f).split(path.sep).join('/') + '\0').update(fs.readFileSync(f));
+  const swSource = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
+  hash.update(swSource); // a change to the worker itself also gives a new cache name
+  const version = hash.digest('hex').slice(0, 10);
+  fs.writeFileSync(path.join(OUT, 'sw.js'), swSource.replace(/__VERSION__/g, version));
+  console.log(`sw.js: cache courter-${version} (${files.length} files)`);
+}
+
 // ---------- run ----------
 fs.mkdirSync(OUT, { recursive: true });
 copyFlags();
 fs.copyFileSync(path.join(__dirname, 'styles', 'courter.css'), path.join(OUT, 'courter.css'));
+copyAppAssets();
 fs.writeFileSync(path.join(OUT, '.nojekyll'), ''); // tells GitHub Pages to serve files as-is
 const only = process.argv[2];
 const keys = only ? [only] : ['world', ...COUNTRY_REGIONS, 'us'];
 for (const k of keys) if (!REGIONS[k]) { console.error(`Unknown map "${k}". Use one of: ${Object.keys(REGIONS).join(', ')}`); process.exit(1); }
 const pages = keys.flatMap(buildMap);
 if (!only) buildIndex(pages);
+buildServiceWorker();
