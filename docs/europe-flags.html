@@ -92,9 +92,29 @@
   .ask img { display: block; height: 72px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-sm);
     border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
   @media (min-width: 700px) { .ask img { height: 108px; } }
-  .place #inp { display: none; }
+  .place #inp, .fpick #inp { display: none; }
+  /* pick the flag: the prompt names the country (outlined on the map); four flag buttons answer it */
+  .fpick .row { flex-wrap: wrap; }
+  .fpick .row button { flex: 1; min-height: 44px; padding: 0 var(--sp-2); }
+  .fpick #quit { display: block; }
+  .fpick .ask { display: flex; flex: 1 1 100%; }
+  .fpick .ask span { white-space: nowrap; }
+  .fpick .ask b { white-space: normal; flex: 1; min-width: 0; }
+  .fpick .ask.fin span { display: none; }
+  .opts { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
+  .fpick .opts:not([hidden]) { display: grid; }
+  .opt { min-height: 64px; padding: var(--sp-1); display: flex; align-items: center; justify-content: center; }
+  .opt img { display: block; height: 56px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--sp-1);
+    border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); pointer-events: none; }
+  @media (min-width: 700px) { .opt img { height: 72px; } }
+  .opt.ok { border-color: var(--found); background: color-mix(in srgb, var(--found) 28%, var(--card)); animation: optpulse .3s var(--ease); }
+  .opt.no { border-color: var(--miss); background: color-mix(in srgb, var(--miss) 28%, var(--card)); animation: shake .25s; }
+  @keyframes optpulse { 40% { transform: scale(1.05); } }
+  .c.target { fill: color-mix(in srgb, var(--accent) 45%, var(--land)); stroke: var(--accent); stroke-width: calc(var(--sw, .6) * 4); }
+  .c.atoll.target { stroke: var(--accent); stroke-width: var(--asw, 3); }
+  .ring.target { stroke: var(--accent); stroke-dasharray: none; stroke-width: var(--rswf, 2); opacity: 1; }
   .hot { display: none; min-height: 20px; margin: var(--sp-2) 2px 0; font-size: var(--fs-sm); font-weight: 600; }
-  .place .hot, .hotcold .hot, .flags .hot { display: block; }
+  .place .hot, .hotcold .hot, .flags .hot, .fpick .hot { display: block; }
   .hot .ico { display: inline-block; vertical-align: -.2em; margin-right: 4px; }
   .hot.good { color: var(--found); }
   .hot.bad { color: var(--miss); }
@@ -172,6 +192,7 @@
       <button id="quit">Give up</button>
       <button id="reset">Reset</button>
     </div>
+    <div class="opts" id="opts" role="group" aria-label="Flag choices"></div>
     <div class="hot" id="hot" aria-live="polite"></div>
   </div>
 
@@ -220,6 +241,8 @@ if (PLACE) document.body.classList.add('place');
 const FLAGS = DATA.mode === 'flags';   // "flags": the page shows a flag; you type its country (reuses the place-it skeleton below)
 if (HOT) document.body.classList.add('hotcold');
 if (FLAGS) document.body.classList.add('flags');
+const FPICK = DATA.mode === 'flagpick';   // "pick the flag": the page names a country and outlines it on the map; you pick its flag from 4
+if (FPICK) document.body.classList.add('fpick');
 document.getElementById('title').textContent = DATA.heading;
 inp.placeholder = DATA.placeholder;
 // In the capitals quizzes the answer is the capital and `place` is its country or state.
@@ -275,7 +298,7 @@ function fitSize() {
   const cw = svg.clientWidth || 400, ih = window.innerHeight, iw = window.innerWidth;
   const natural = cw * H / W;
   let h = natural;
-  if (ih > iw && iw < 700) { const sm = HOT || FLAGS, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
+  if (ih > iw && iw < 700) { const sm = HOT || FLAGS || FPICK, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
   svg.style.height = Math.round(h) + 'px';
   aspect = (svg.clientHeight || h) / (svg.clientWidth || cw);
 }
@@ -482,12 +505,13 @@ function markFound(it) {
   const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tipText(it);
   listEl.prepend(chip);
   showTip(tipText(it));
-  if (!PLACE && !FLAGS && count === items.length) finish();   // place and flags finish from next()
+  if (!PLACE && !FLAGS && !FPICK && count === items.length) finish();   // place, flags and pick-the-flag finish from next()
 }
 function finish(gaveUp) {
   if (HOT) return finishHot(gaveUp);
   over = true; stop(); inp.disabled = true; inp.blur();
-  if (FLAGS) { askEl.classList.add('fin'); targetEl.textContent = 'All done'; quitBtn.hidden = true; }
+  if (FLAGS || FPICK) { askEl.classList.add('fin'); targetEl.textContent = 'All done'; quitBtn.hidden = true; }
+  if (FPICK) { clearTimeout(nextT); highlight(null); optsEl.hidden = true; }
   const secs = Math.floor((Date.now() - t0) / 1000);
   if (gaveUp) {
     for (const it of items) if (!it.found && !it.revealed) {
@@ -495,8 +519,8 @@ function finish(gaveUp) {
       const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = tipText(it); listEl.append(chip);
     }
     doneEl.textContent = `You got ${count} of ${items.length}. Missed ${DATA.noun} are in red; tap any one to see ${DATA.mode === 'capitals' ? 'the answer' : 'its name'}.`;
-  } else if ((PLACE || FLAGS) && count < items.length) {
-    doneEl.textContent = PLACE ? `You placed ${count} of ${items.length} within 3 taps, in ${fmt(secs)}. The ones you missed are in red.`
+  } else if ((PLACE || FLAGS || FPICK) && count < items.length) {
+    doneEl.textContent = FPICK ? `You picked ${count} of ${items.length} flags in ${fmt(secs)}. The ones you missed are in red.` : PLACE ? `You placed ${count} of ${items.length} within 3 taps, in ${fmt(secs)}. The ones you missed are in red.`
       : `You named ${count} of ${items.length} flags in ${fmt(secs)}. The ones you missed are in red.`;
   } else {
     doneEl.textContent = `All ${items.length} ${PLACE ? 'placed' : 'found'} in ${fmt(secs)}.`;
@@ -605,7 +629,7 @@ function reset() {
   stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
   document.getElementById('res-miss').style.display = '';
   nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on');
-  clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE || FLAGS ? 'Skip' : 'Give up'; quitBtn.hidden = false; clearTimeout(pend); clearTimeout(shareTimer);
+  clearTimeout(resT); clearWave(); gP.textContent = ''; resEl.classList.remove('on'); giveBtn.textContent = PLACE || FLAGS || FPICK ? 'Skip' : 'Give up'; quitBtn.hidden = false; clearTimeout(pend); clearTimeout(shareTimer);
   inp.disabled = false; inp.value = '';
   for (const it of items) {
     it.found = it.revealed = false; it.gd = null; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
@@ -613,8 +637,8 @@ function reset() {
     if (it.lbl) { it.lbl.remove(); it.lbl = null; }
   }
   document.getElementById('zfit').click();
-  if (PLACE || FLAGS) placeReset(); else if (HOT) hotReset();
-  if (!PLACE) inp.focus();
+  if (PLACE || FLAGS || FPICK) placeReset(); else if (HOT) hotReset();
+  if (!PLACE && !FPICK) inp.focus();
 }
 document.getElementById('reset').onclick = reset;
 document.getElementById('give').onclick = () => { if (over) openResults(); else { start(); finish(true); } };
@@ -661,14 +685,64 @@ inp.addEventListener('keydown', e => {
 const MAX_TRIES = 3;
 let order = [], pos = 0, tries = 0, lastKm = null;
 const hotEl = document.getElementById('hot'), targetEl = document.getElementById('target');
-const askEl = document.getElementById('ask'), quitBtn = document.getElementById('quit');
+const askEl = document.getElementById('ask'), quitBtn = document.getElementById('quit'), optsEl = document.getElementById('opts');
 let flagImg = null, preload = null;
+let nextT = 0, locked = false, opts = [], queued = null, hl = null, laidOut = false;   // pick the flag: pending advance, input lock, the 4 buttons, next question's choices, outlined country
+if (FPICK) askEl.querySelector('span').textContent = 'Which flag is';
 if (FLAGS) { flagImg = new Image(); flagImg.alt = 'Flag to identify'; flagImg.id = 'flag'; flagImg.decoding = 'async'; askEl.append(flagImg); }
 function current() { return over ? null : items[order[pos]] || null; }
 const ICON = { check: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', close: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>', arrowUp: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', thermometer: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>' };
 function hot(txt, cls, icon, deg) { hotEl.textContent = txt; if (icon) { hotEl.insertAdjacentHTML('afterbegin', ICON[icon]); const s = hotEl.firstChild; if (deg) s.style.transform = `rotate(${deg}deg)`; } hotEl.className = 'hot' + (cls ? ' ' + cls : ''); }
+const shuf = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+const TWINS = ['id mc', 'td ro', 'ie ci', 'nl lu'];   // flags that look the same at a glance: never offered together
+const twins = (a, b) => { const x = a.flag.slice(6, 8), y = b.flag.slice(6, 8); return TWINS.some(p => p.includes(x) && p.includes(y)); };
+// The correct flag plus 3 distractors from other countries on this page (same continent first on the world page), shuffled.
+function choicesFor(t) {
+  const rest = items.filter(i => i !== t), same = DATA.conts ? rest.filter(i => i.reg === t.reg) : [];
+  const out = [t];
+  for (const i of [...shuf(same), ...shuf(rest.filter(i => !same.includes(i)))]) if (out.length < 4 && !out.some(o => twins(o, i))) out.push(i);
+  return shuf(out);
+}
+function highlight(t) {   // outline one country as the current target (null clears it)
+  if (hl) { hl.el.classList.remove('target'); if (hl.ring) hl.ring.classList.remove('target'); }
+  hl = t;
+  if (t) { t.el.classList.add('target'); if (t.ring) t.ring.classList.add('target'); gC.appendChild(t.el); }
+}
+function showChoices(t) {
+  const ch = queued && queued.t === t ? queued.ch : choicesFor(t);
+  optsEl.textContent = ''; opts = [];
+  ch.forEach((it, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-label', 'Flag option ' + (i + 1));
+    const im = new Image(); im.alt = ''; im.src = it.flag; b.append(im); b.onclick = () => pick(i);
+    optsEl.append(b); opts.push({ it, b });
+  });
+  const n = items[order[pos + 1]];   // fetch the next question's flags ahead so the switch is instant
+  queued = n ? { t: n, ch: choicesFor(n) } : null;
+  preload = queued ? queued.ch.map(it => { const p = new Image(); p.src = it.flag; return p; }) : null;
+}
+// Marks a country as missed (red) without scoring: used by Skip, a wrong pick and Give up's reveal.
+function reveal(t) {
+  t.revealed = true; t.el.classList.add('miss'); pulse(t);
+  if (t.ring) t.ring.classList.add('miss'); addLabel(t);
+  const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = t.name; listEl.prepend(chip);
+}
+function pick(i) {
+  const t = current(); if (!t || locked || !opts[i]) return;
+  locked = true; start(); highlight(null);
+  const o = opts[i], right = opts.find(x => x.it === t);
+  right.b.classList.add('ok');
+  if (o.it === t) { markFound(t); hot(t.name, 'good', 'check'); nextT = setTimeout(advance, 600); return; }
+  o.b.classList.add('no'); reveal(t); animateTo(viewOn(t));
+  hot(`That was the flag of ${o.it.name}`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
+}
+function advance() { locked = false; next(); }
 function showTarget() {
   const t = current();
+  if (FPICK) {
+    askEl.classList.toggle('fin', !t); targetEl.textContent = t ? t.name : '';
+    highlight(t); if (t) { showChoices(t); if (laidOut) animateTo(viewOn(t)); }
+    return;
+  }
   if (FLAGS) {   // the prompt is the flag itself (never its name); the next flag is fetched ahead so the switch is instant
     askEl.classList.toggle('fin', !t); if (t) flagImg.src = t.flag;
     const n = items[order[pos + 1]]; if (n) { preload = new Image(); preload.src = n.flag; }
@@ -679,7 +753,7 @@ function showTarget() {
 function placeReset() {
   order = items.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  pos = 0; tries = 0; lastKm = null; hot(''); showTarget();
+  pos = 0; tries = 0; lastKm = null; hot(''); clearTimeout(nextT); locked = false; queued = null; optsEl.hidden = false; showTarget();
 }
 function forceTarget(id) { // used by the tests: make `id` the current target
   const i = items.indexOf(byId[id]); order.splice(order.indexOf(i), 1); order.splice(pos, 0, i); showTarget();
@@ -737,7 +811,7 @@ function next() {
   pos++; tries = 0; lastKm = null;
   if (pos >= order.length) { finish(); targetEl.textContent = 'Done'; } else showTarget();
 }
-document.getElementById('give').textContent = PLACE || FLAGS ? 'Skip' : 'Give up';
+document.getElementById('give').textContent = PLACE || FLAGS || FPICK ? 'Skip' : 'Give up';
 if (PLACE) {
   // In this mode the first button skips the current place (it is shown in red) instead of ending the game.
   document.getElementById('give').onclick = () => {
@@ -754,13 +828,25 @@ if (PLACE) {
     if (over) return openResults();
     const t = current(); if (!t) return;
     start(); inp.value = ''; clearTimeout(pend);
-    t.revealed = true; t.el.classList.add('miss'); pulse(t);
-    if (t.ring) t.ring.classList.add('miss'); addLabel(t);
-    const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = t.name; listEl.prepend(chip);
+    reveal(t);
     hot(`That was ${t.name}`, 'bad', 'close'); animateTo(viewOn(t)); showTip(t.name);
     next(); if (!inp.disabled) inp.focus();
   };
   quitBtn.onclick = () => { if (!over) { start(); finish(true); } };
+  placeReset();
+} else if (FPICK) {
+  // Skip shows the right flag in green and counts as missed; Give up ends the quiz; keys 1-4 pick.
+  giveBtn.onclick = () => {
+    if (over) return openResults();
+    const t = current(); if (!t || locked) return;
+    locked = true; start(); highlight(null); opts.find(x => x.it === t).b.classList.add('ok'); reveal(t); animateTo(viewOn(t));
+    hot(`Skipped: ${t.name} is the green flag`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
+  };
+  quitBtn.onclick = () => { if (!over) { start(); finish(true); } };
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || resEl.classList.contains('on') || !/^[1-4]$/.test(e.key)) return;
+    pick(+e.key - 1);
+  });
   placeReset();
 }
 
@@ -927,7 +1013,8 @@ if (HOT) {
 }
 
 relayout(true);
-if (!PLACE) inp.focus();
+if (FPICK) { laidOut = true; if (current()) animateTo(viewOn(current())); }
+if (!PLACE && !FPICK) inp.focus();
 </script>
 <script>(function () {
   var btn = document.getElementById('theme');

@@ -41,7 +41,7 @@ Possible improvements:
   big countries (Russia, Canada), once capital coordinates are in the data.
 - A capitals version: name the capital, tap the country.
 
-## Flags (typing mode built)
+## Flags (typing and picking built)
 
 Status: **flag -> country (typing)** is built for the world and the five regions
 (`*-flags.html`) and tested. Data: every country has `iso2` and
@@ -50,6 +50,11 @@ into `docs/flags/` (see `src/data/NOTES.md`). I chose SVG images over emoji so
 flags look the same on every device and work offline. The page reuses the
 "place it" skeleton (shuffled order, one current target, Skip) with the typing and
 matching code from the names quiz.
+
+**Country -> flag (picking)** is also built (`*-flagpick.html`): the page names a
+country, outlines it on the map, and you pick its flag from 4 buttons (3 random
+distractors from the same page, same continent first on the world page; a short
+`TWINS` list keeps look-alike flags such as Indonesia / Monaco apart).
 
 Still to do:
 - **Flag -> map (tapping):** show a flag, tap the country. This is the `place`

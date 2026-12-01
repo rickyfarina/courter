@@ -12,6 +12,8 @@
 // The "place it" pages get their own check: tapping each target in turn must reach 100%.
 // The "flags" pages (*-flags.html) are played through by typing each shown flag's country, plus checks for wrong
 // countries, the Niger / Nigeria wait, Skip, Give up, Reset and that every flag image loads (see testFlagsPage).
+// The "pick the flag" pages (*-flagpick.html) are played by clicking the right one of 4 flag buttons each time, with checks
+// on the options (4 distinct, one correct), a wrong pick, Skip, Give up, Reset and the layout (see testFlagpickPage).
 // The "hot and cold" page (world-hotcold.html) gets its own check too: every other country is typed as a guess
 // (counted, sorted by distance, band colour), then the hidden country wins; Reset and Give up are checked after.
 const fs = require('fs');
@@ -468,6 +470,128 @@ async function testFlagsPage(page, file, fails) {
   return `${typed} flags typed to ${fin}/${total}`;
 }
 
+// "Pick the flag" pages (*-flagpick.html): the page names a country, you pick its flag from 4 buttons.
+async function testFlagpickPage(page, file, fails) {
+  const data = await page.evaluate(() => DATA);
+  const total = data.quiz.length, dlg = page.locator('[role=dialog]');
+  const q = id => data.quiz.find(x => x.id === id), nameOf = id => q(id).name;
+  const score = async () => Number(await page.locator('#n').textContent());
+  const cur = () => page.evaluate(() => current() && current().id);
+  const st = id => page.evaluate(id => ({ found: byId[id].found, revealed: byId[id].revealed, cls: byId[id].el.getAttribute('class') }), id);
+  const status = async () => ((await page.locator('#hot').textContent()) || '').trim();
+  const srcs = () => page.$$eval('#opts button img', is => is.map(i => i.getAttribute('src')));
+  const btnCls = () => page.$$eval('#opts button', bs => bs.map(b => b.className));
+  const nextFrom = (id, ms) => page.waitForFunction(id => (current() && current().id) !== id, id, { timeout: ms }).then(() => true, () => false);
+  // index of the option that is the current country's flag
+  const rightIdx = async id => (await srcs()).indexOf(q(id).flag);
+
+  // layout and wording
+  const first = await cur();
+  const lay = await page.evaluate(() => ({
+    inp: getComputedStyle(inp).display, ask: document.getElementById('ask').innerText.replace(/\s+/g, ' ').trim(),
+    bs: [...document.querySelectorAll('#opts button')].map(b => { const r = b.getBoundingClientRect(), i = b.querySelector('img').getBoundingClientRect(), bd = getComputedStyle(b.querySelector('img')).borderTopWidth;
+      return { x: Math.round(r.x), y: Math.round(r.y), w: r.width, h: r.height, iw: i.width, ih: i.height, bd, label: b.getAttribute('aria-label') }; }),
+    live: document.querySelector('#hot').getAttribute('aria-live'), tgt: document.getElementById('target').textContent,
+  }));
+  if (lay.inp !== 'none') fails.push(`${file}: the text input is visible`);
+  if (lay.ask !== `Which flag is ${nameOf(first)}`) fails.push(`${file}: prompt is "${lay.ask}"`);
+  if (lay.bs.length !== 4) fails.push(`${file}: ${lay.bs.length} option buttons`);
+  lay.bs.forEach((b, i) => {
+    if (b.label !== `Flag option ${i + 1}`) fails.push(`${file}: option ${i + 1} aria-label is "${b.label}"`);
+    if (b.h < 64) fails.push(`${file}: option ${i + 1} is ${b.h}px tall`);
+    if (Math.abs(b.iw / b.ih - 4 / 3) > .05 || b.bd !== '1px') fails.push(`${file}: option ${i + 1} flag is ${b.iw}x${b.ih}, border ${b.bd}`);
+  });
+  if (new Set(lay.bs.map(b => b.x)).size !== 2 || new Set(lay.bs.map(b => b.y)).size !== 2) fails.push(`${file}: options are not a 2x2 grid`);
+  if (lay.live !== 'polite') fails.push(`${file}: #hot is not aria-live polite`);
+  for (const id of ['give', 'quit', 'reset']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) fails.push(`${file}: #${id} is under 44px tall`); }
+  const map = await page.locator('#svg').boundingBox(), vh = page.viewportSize().height;
+  if (!map || map.y + Math.min(map.height, 200) > vh) fails.push(`${file}: map is pushed off screen (top ${map && map.y})`);
+  const hlOk = await page.evaluate(id => byId[id].el.classList.contains('target') && document.querySelectorAll('.c.target').length === 1, first);
+  if (!hlOk) fails.push(`${file}: the named country is not the single highlighted one`);
+
+  // (b) wrong pick: red + shake on it, right one green, a miss, no score, status names the wrong country, input ignored until next
+  const t1 = first, ri = await rightIdx(t1), wi = (ri + 1) % 4, wrongSrc = (await srcs())[wi];
+  const wrongName = data.quiz.find(x => x.flag === wrongSrc).name;
+  await page.click(`#opts button:nth-child(${wi + 1})`);
+  const cl = await btnCls();
+  if (!/\bno\b/.test(cl[wi]) || !/\bok\b/.test(cl[ri])) fails.push(`${file}: wrong pick states are ${cl.join(' | ')}`);
+  const w = await st(t1);
+  if (!w.revealed || !/\bmiss\b/.test(w.cls) || w.found || await score()) fails.push(`${file}: wrong pick did not count as a miss (${w.cls})`);
+  if (await status() !== `That was the flag of ${wrongName}`) fails.push(`${file}: wrong pick status "${await status()}"`);
+  await page.click(`#opts button:nth-child(${(wi + 2) % 4 + 1})`); await page.keyboard.press('1'); await page.click('#give');
+  if (await score() || (await cur()) !== t1 || (await page.evaluate(() => items.filter(i => i.revealed).length)) !== 1) fails.push(`${file}: input was not ignored while the answer showed`);
+  if (!(await nextFrom(t1, 2500))) fails.push(`${file}: no next question after a wrong pick`);
+  if ((await srcs()).length !== 4) fails.push(`${file}: no options after a wrong pick`);
+
+  // (c) Skip: a miss, correct button green, next question
+  const t2 = await cur(), r2 = await rightIdx(t2);
+  await page.click('#give');
+  const sk = await st(t2);
+  if (!sk.revealed || !/\bmiss\b/.test(sk.cls) || sk.found || await score()) fails.push(`${file}: Skip did not mark ${nameOf(t2)} as missed (${sk.cls})`);
+  if (!/\bok\b/.test((await btnCls())[r2])) fails.push(`${file}: Skip did not show the right flag in green`);
+  if (!(await nextFrom(t2, 2500))) fails.push(`${file}: no next question after Skip`);
+
+  // correct pick: green + pulse, map green, icon status, score, glides, next in ~600 ms
+  const t3 = await cur(), r3 = await rightIdx(t3);
+  await page.click(`#opts button:nth-child(${r3 + 1})`);
+  const ok = await st(t3), c3 = (await btnCls())[r3];
+  if (!/\bok\b/.test(c3) || !ok.found || !/\bfound\b/.test(ok.cls) || /\btarget\b/.test(ok.cls)) fails.push(`${file}: correct pick states "${c3}" / "${ok.cls}"`);
+  if (await score() !== 1) fails.push(`${file}: correct pick did not score`);
+  if (!(await status()).includes(nameOf(t3)) || !(await page.evaluate(() => document.querySelector('#hot svg')))) fails.push(`${file}: correct status "${await status()}" lacks the name or icon`);
+  const t0 = Date.now();
+  if (!(await nextFrom(t3, 2000)) || Date.now() - t0 > 1200) fails.push(`${file}: next question after a correct pick took ${Date.now() - t0} ms`);
+  await page.waitForTimeout(450);
+  const t4 = await cur();
+  const inView = await page.evaluate(id => { const it = byId[id]; return it.cx > view.x && it.cx < view.x + view.w && it.cy > view.y && it.cy < view.y + view.h; }, t4);
+  if (!inView) fails.push(`${file}: map did not glide to ${nameOf(t4)}`);
+  // tapping a found country still shows its name
+  await page.evaluate(id => tapCountry(byId[id].el, null), t3);
+  if (!((await page.locator('#tip').textContent()) || '').includes(nameOf(t3))) fails.push(`${file}: tapping a found country shows no name`);
+
+  // Give up ends it
+  await page.click('#quit');
+  const left = await page.evaluate(() => items.filter(i => !i.found && !i.revealed).length);
+  const missed = await page.evaluate(() => items.filter(i => i.revealed).length);
+  if (left || missed !== total - 1) fails.push(`${file}: Give up left ${left} unmarked, ${missed} missed (expected ${total - 1})`);
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (!(await dlg.isVisible()) || (await page.locator('#res-miss-list li').count()) !== total - 1) fails.push(`${file}: Give up results card or missed list wrong`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => reset());
+  if (await score() || await page.locator('#list .chip').count() || await page.evaluate(() => items.some(i => i.found || i.revealed))) fails.push(`${file}: Reset did not clear the board`);
+  if ((await srcs()).length !== 4 || !(await cur())) fails.push(`${file}: Reset did not show a new question`);
+
+  // (d) world: every flag loads, no two countries share one
+  if (file === 'world-flagpick.html') {
+    const bad = (await page.evaluate(() => Promise.all(DATA.quiz.map(x => new Promise(res => { const i = new Image(); i.onload = () => res(i.naturalWidth > 0 ? null : x.name); i.onerror = () => res(x.name); i.src = x.flag; }))))).filter(Boolean);
+    if (bad.length) fails.push(`${file}: flag images failed to load for ${bad.join(', ')}`);
+    if (new Set(data.quiz.map(x => x.flag)).size !== total) fails.push(`${file}: two countries share a flag file`);
+  }
+
+  // full run: every question has 4 distinct flags with exactly one correct (world: all from one continent); play to 100%
+  // by clicking the right button (every 3rd one with the 1-4 keys instead)
+  let played = 0;
+  for (let i = 0; i < total; i++) {
+    const id = await cur();
+    if (!id) { fails.push(`${file}: ran out of questions after ${i}`); break; }
+    const s = await srcs(), ri = s.indexOf(q(id).flag);
+    if (new Set(s).size !== 4 || s.filter(x => x === q(id).flag).length !== 1 || ri < 0) { fails.push(`${file}: ${nameOf(id)} options are ${s.join(', ')}`); break; }
+    if (data.conts && s.some(x => data.quiz.find(y => y.flag === x).reg !== q(id).reg)) { fails.push(`${file}: ${nameOf(id)} has a distractor from another continent`); break; }
+    const before = await score();
+    if (i % 3 === 2) await page.keyboard.press(String(ri + 1)); else await page.click(`#opts button:nth-child(${ri + 1})`);
+    played++;
+    if (i < total - 1 && !(await nextFrom(id, 2000))) { fails.push(`${file}: stuck after ${nameOf(id)}`); break; }
+    if (await score() !== before + 1) { fails.push(`${file}: ${nameOf(id)} did not score`); break; }
+  }
+  await dlg.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  const fin = await score(), done = (await page.locator('#done').textContent()) || '';
+  if (fin !== total || !done.startsWith(`All ${total} found`)) fails.push(`${file}: final score ${fin}/${total}, "${done}"`);
+  const txt = (await dlg.textContent()) || '';
+  if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
+  const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
+  if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  return `${played} flags picked to ${fin}/${total}`;
+}
+
 (async () => {
   const filters = process.argv.slice(2);
   if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
@@ -527,7 +651,7 @@ async function testFlagsPage(page, file, fails) {
     let summary;
     try {
       const mode = await page.evaluate(() => DATA.mode);
-      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : await testTypingPage(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);

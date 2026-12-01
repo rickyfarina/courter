@@ -202,6 +202,7 @@ const MODES = {
   place: { answer: e => e.name, aliases: () => [] },              // the page names a place; tap it on the map
   hotcold: { answer: e => e.name, aliases: e => e.aliases },      // world only: guess countries by name, each is coloured by distance to a hidden one
   flags: { answer: e => e.name, aliases: e => e.aliases },        // countries only: the page shows a flag, you type its country
+  flagpick: { answer: e => e.name, aliases: () => [] },           // countries only: the page names a country (highlighted on the map), you pick its flag from 4
 };
 
 function pageMeta(key, mode) {
@@ -236,6 +237,13 @@ function pageMeta(key, mode) {
     placeholder: 'Type the country\u2026', noun: 'flags',
     hint: `A flag is shown at the top. Type the name of its country and the country lights up on the map. No need to press Enter. Skip shows the answer in red and moves on, and counts as missed; Give up ends the quiz. Only the country shown counts. ${zoom} Full names are required (St. is fine for Saint). ${R.note || ''}`.trim(),
   };
+  if (mode === 'flagpick') return {
+    file: `${key}-flagpick.html`,
+    title: `Pick the Flag: ${R.title}`,
+    heading: `${R.title} \u2014 Pick the Flag`,
+    placeholder: '', noun: 'flags',
+    hint: `A country is named at the top and outlined on the map. Tap its flag from the four choices (or press 1 to 4). A wrong pick shows which country that flag belongs to and counts as missed; Skip shows the right flag and counts as missed; Give up ends the quiz. ${zoom} ${R.note || ''}`.trim(),
+  };
   if (mode === 'hotcold') return {
     file: 'world-hotcold.html',
     title: 'Hot and Cold Country Game',
@@ -251,7 +259,7 @@ function buildPage(key, geo, entries, mode, dist) {
   const missing = entries.filter(e => !geo.shapes[e.id]).map(e => e.name);
   if (missing.length) throw new Error(`${key}: no map shape for ${missing.join(', ')}`);
 
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: mode === 'names' || mode === 'hotcold' || mode === 'flags' ? '' : e.name, ...(mode === 'flags' ? { flag: e.flag } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'flags', 'flagpick'].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' ? { flag: e.flag } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
   const seen = {};
@@ -282,7 +290,7 @@ function buildMap(key) {
   if (new Set(ids).size !== ids.length) throw new Error(`${key}: duplicate ids`);
   const geo = key === 'us' ? usGeometry(R, ids) : countryGeometry(R, ids);
   let dist = null;
-  return Object.keys(MODES).filter(m => (m !== 'hotcold' || key === 'world') && (m !== 'flags' || key !== 'us')).map(mode => {
+  return Object.keys(MODES).filter(m => (m !== 'hotcold' || key === 'world') && !(key === 'us' && (m === 'flags' || m === 'flagpick'))).map(mode => {
     if (mode === 'hotcold' && !dist) {
       const t0 = Date.now(); dist = borderDistances(geo.geoms, ids);
       console.log(`border distances: ${ids.length} countries, ${dist.refined} refined pairs, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -294,7 +302,7 @@ function buildMap(key) {
 
 // ---------- home page ----------
 function buildIndex(pages) {
-  const noun = p => p.mode === 'capitals' || p.mode === 'flags' ? p.mode :  p.key === 'us' ? 'states' : 'countries';
+  const noun = p => p.mode === 'capitals' ? p.mode : p.mode === 'flags' || p.mode === 'flagpick' ? 'flags' : p.key === 'us' ? 'states' : 'countries';
   const link = p => `<a class="rb${p.key === 'world' ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}"${p.mode === 'hotcold' ? ' data-lower="1"' : ''}>` +
     `<span class="rl">${p.label}</span><span class="rs">${p.count} ${noun(p)}</span></a>`;
   const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states' })[p.mode] : REGIONS[p.key].title;
@@ -306,7 +314,8 @@ function buildIndex(pages) {
     .replace('__US__', () => group('names', ['us']) + '\n      ' + group('capitals', ['us']))
     .replace('__PLACE__', () => group('place', [...order, 'us']))
     .replace('__HOTCOLD__', () => group('hotcold', ['world']))
-    .replace('__FLAGS__', () => group('flags', order));
+    .replace('__FLAGS__', () => group('flags', order))
+    .replace('__FLAGPICK__', () => group('flagpick', order));
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');
 }

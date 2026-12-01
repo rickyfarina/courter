@@ -8,7 +8,7 @@ Every quiz is a single web page with all its map data built in. There is no
 server and nothing is downloaded while you play, so it can be hosted for free as
 plain files.
 
-## What's included (28 quizzes)
+## What's included (34 quizzes)
 
 | Quiz | Pages | Answers |
 |---|---|---|
@@ -18,6 +18,7 @@ plain files.
 | US state capitals | `us-capitals.html` | 50 |
 | Place it on the map | the six world regions + US states | same counts |
 | Flags | the world + the five regions (`world-flags.html`, `africa-flags.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
+| Pick the flag | the world + the five regions (`world-flagpick.html`, `africa-flagpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Hot and cold | `world-hotcold.html` | find 1 mystery country out of 197 |
 
 `docs/index.html` is the home page, with a link to every quiz.
@@ -69,6 +70,15 @@ still waits about 0.9 seconds. A correct answer turns the country green and the 
 glides to it, then the next flag appears. Skip shows the answer in red and counts
 as missed; Give up ends the quiz. The flags are SVG files shipped with the site
 (`docs/flags/`), so nothing is fetched from the internet.
+
+In **pick the flag** mode the page names a country and outlines it on the map
+(which glides to it); you tap its flag from four choices (or press 1 to 4). The
+three wrong flags come from other countries on the same page, and on the world page
+from the same continent where possible. A right pick turns the button and the
+country green and moves on after about 0.6 s. A wrong pick turns that button red,
+shows the right one in green, says which country the wrong flag belongs to, marks
+the country red as a miss, and moves on after about 1.2 s. Skip also counts as
+missed; Give up ends the quiz.
 
 ## Build it
 
