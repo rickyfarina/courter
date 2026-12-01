@@ -38,8 +38,13 @@ These rules come from the original handoff and are kept on every page:
   Republic), the quiz waits about 0.9 seconds in case you keep typing. Enter
   accepts right away.
 - **Phone-friendly map.** Drag to pan, pinch or double-tap to zoom, and the
-  + / − buttons. Tiny countries get a dotted ring and a bigger invisible tap
-  area. Tap a found country to see its name.
+  + / − buttons. Zooming keeps the spot under your finger(s) in place, even if
+  you slide while pinching. Tiny countries get a dotted ring and a bigger
+  invisible tap area, which switch off once you've zoomed in far enough to tap
+  the country itself. Tap a found country to see its name.
+- **Names stay centred.** Names of found countries sit on the roomiest spot
+  inside the country (so "United States" isn't pulled onto Canada by Alaska)
+  and stay centred and the same size on screen at every zoom level.
 - **Extras.** Timer from the first keystroke, Give up (shows what you missed in
   red), Reset, progress bar, a list of what you found, and a shake when Enter
   doesn't match.
@@ -79,7 +84,10 @@ The map names are `world`, `western`, `africa`, `europe`, `asia`, `oceania` and 
 The test opens every page in a phone-sized Chrome window (Playwright), types every
 answer letter by letter, checks the score reaches 100%, tries every alias, and
 checks that names like "Congo", "Korea" and "St Kitts" do **not** match. It also
-checks the Niger / Nigeria wait, and plays each "place it" page through.
+checks the Niger / Nigeria wait, and plays each "place it" page through. On
+five pages it also checks zooming: names stay centred within 2 px at every zoom,
+no name sits on a neighbouring country, and pinch and double-tap keep the map
+under your finger.
 
 First time only, download the test browser:
 
@@ -182,5 +190,7 @@ The build refuses to finish if two places would share an answer.
 - Show a dot at each capital's real location in the capitals quizzes (needs
   capital coordinates added to the data files).
 - Best times saved on the phone, per-continent scores on the World quiz, a taller
-  default map on phones, and the same zoom-aware line widths on the regional maps
-  that the World map already has (all from the handoff's idea list).
+  default map on phones (from the handoff's idea list).
+- Very thin countries (Chile, Norway, Vietnam) are narrower than their name, so
+  the name hangs over the coast or the neighbour. It's centred on the country,
+  but there is no room inside.
