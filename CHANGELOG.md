@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-01 (third run)
+
+**What changed**
+- The map is much taller on a phone held upright: about half the screen instead of a thin strip. The map is no longer squashed or stretched. It starts zoomed in just enough to fill that space, so you see the middle of the map first. Drag to see the rest.
+- The world quizzes (countries, capitals and place it) have a row of continent buttons above the map: All, Americas, Europe, Africa, Asia and Oceania. Tap one and the map glides to that continent. The keyboard stays open while you do this, so you can keep typing.
+- Country borders and the dotted rings around tiny countries now stay thin when you zoom in, on every page. Before, only the world map did this.
+- Finding a place now looks better. The country fills with green quickly and a ring ripples out from it. When you get every answer, a wave sweeps across the map from left to right before the results card appears.
+- With "Reduce Motion" turned on, there's no ripple or wave, and the results card appears straight away.
+
+**What to try**
+- Open the World countries quiz on your phone and tap through the continent buttons.
+- Type a few countries and watch for the ripple. Zoom right in and check the borders stay thin.
+- Finish a small quiz (Oceania has 14) to see the wave.
+
+**Known issues**
+- The "All" view on a phone held upright shows the middle of the world, not the whole thing. Pinch out or tap − to see it all.
+- The Oceania view leaves out a few far-east islands (Samoa, Tonga), because the map wraps around there.
+- The text under the map now sits lower on the page. Scroll down to read it.
+
 ## 2026-12-01 (second run)
 
 **What changed**

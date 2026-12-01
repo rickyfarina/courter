@@ -22,9 +22,9 @@ The user can reorder or add items at any time.
 - [x] Dark and light themes with a toggle; respect the system setting
 - [x] Redesigned home page with game cards and best scores
 - [x] Results screen after finishing or giving up: time, score, missed list, share button (copy text to clipboard)
-- [ ] Taller default map on portrait phones; auto-zoom to a continent on the world quiz
-- [ ] Stroke-width scaling on every page (the world page already does it)
-- [ ] Polished found animation (pulse plus a color fill) and a satisfying completion animation
+- [x] Taller default map on portrait phones; auto-zoom to a continent on the world quiz
+- [x] Stroke-width scaling on every page (the world page already does it)
+- [x] Polished found animation (pulse plus a color fill) and a satisfying completion animation
 - [ ] Use an inline SVG icon set; no emoji in the UI chrome
 
 ## New game modes
@@ -53,3 +53,7 @@ The user can reorder or add items at any time.
 - Results card: on 100% runs, add a short confetti-free celebration (pulse the score tile) and show the previous best time beside the new one.
 - Home page: a "Continue" row showing the quiz you played most recently (the saved `last` date makes this easy).
 - Share text could include a simple row of squares per region on the world quiz (found vs missed), made from plain characters.
+- Continent chips could light up automatically to show which continent you're looking at after you pan by hand (today only "All" re-highlights, via the fit button).
+- World quiz: a small per-continent counter on each continent chip (for example "Europe 12/45").
+- Continent boxes for the world map are worked out from country centres; a hand-tuned box per continent (stored in regions.js) would frame Europe and Oceania more tightly.
+- Portrait phones: the hint text under the map is now below the fold; consider a collapsible "How to play" line instead.
