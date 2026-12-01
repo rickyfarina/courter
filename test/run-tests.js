@@ -8,7 +8,8 @@
 //   2. types every alias on its own and checks it lights up the right place and nothing else;
 //   3. types names that must NOT match (e.g. "Congo", "Korea", "St Kitts") and checks nothing lights up,
 //      even after waiting and pressing Enter;
-//   4. on a few pages, checks the ~900 ms wait for names that are the start of a longer name (Niger / Nigeria).
+//   4. on a few pages, checks the ~900 ms wait for names that are the start of a longer name (Niger / Nigeria);
+//   5. on a few pages, checks zooming: names stay centred, pinch and double-tap keep the map under your finger.
 // The "place it" pages get their own check: tapping each target in turn must reach 100%.
 const fs = require('fs');
 const path = require('path');
@@ -102,6 +103,59 @@ async function testTypingPage(page, file, fails) {
   return `${total} answers, ${aliasCount} aliases, ${negatives.length} must-not-match`;
 }
 
+// Zoom checks, on a few representative pages:
+//   - every name stays centred on its label point (within 2 px) at 1x, 6x and the deepest zoom;
+//   - every label point is on its own country, with no neighbour's tap circle on top, at deepest zoom;
+//   - a two-finger pinch that also slides keeps the map point under the fingers under the fingers;
+//   - double-tap keeps the tapped point under the finger.
+const ZOOM_PAGES = ['world.html', 'western.html', 'europe.html', 'oceania.html', 'us-states.html'];
+async function testZoom(page, file, fails) {
+  await page.evaluate(() => { start(); for (const it of items) markFound(it); });
+  const res = await page.evaluate(() => {
+    const out = { off: [], notOwn: [] };
+    for (const z of [1, 6, DATA.maxZoom]) for (const it of items) {
+      if (!it.lbl) continue;
+      const w = W / z; view = { x: it.lx - w / 2, y: it.ly - w * H / W / 2, w }; clampView(); render();
+      if (it.lbl.style.display === 'none') continue;
+      const r = svg.getBoundingClientRect(), bb = it.lbl.getBoundingClientRect();
+      const ax = r.left + (it.lx - view.x) / view.w * r.width, ay = r.top + (it.ly - view.y) / view.h * r.height;
+      const off = Math.hypot(bb.left + bb.width / 2 - ax, bb.top + bb.height / 2 - ay);
+      if (off > 2) out.off.push(`${it.name} ${off.toFixed(1)}px at ${z}x`);
+      if (z === DATA.maxZoom) { // must not land on a different country (sea is fine for island groups)
+        const el = document.elementFromPoint(ax, ay), id = el && el.getAttribute('data-id');
+        if (id && id !== it.id) out.notOwn.push(`${it.name} (on ${byId[id].name})`);
+      }
+    }
+    view = { x: 0, y: 0, w: W, h: H }; render();
+    return out;
+  });
+  if (res.off.length) fails.push(`${file}: names off-centre when zoomed: ${res.off.slice(0, 5).join(', ')}`);
+  if (res.notOwn.length) fails.push(`${file}: names sitting on another country at full zoom: ${res.notOwn.join(', ')}`);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
+  await page.locator('#svg').scrollIntoViewIfNeeded();
+  const box = await page.locator('#svg').boundingBox();
+  const under = (x, y) => page.evaluate(([x, y]) => toSvg(x, y), [x, y]);
+  const onScreen = pt => page.evaluate(pt => { const r = svg.getBoundingClientRect(); return [r.left + (pt[0] - view.x) / view.w * r.width, r.top + (pt[1] - view.y) / view.h * r.height]; }, pt);
+  const x = box.x + box.width * 0.4, y = box.y + box.height * 0.5;
+  let before = await under(x, y);
+  await touch('touchStart', [[x - 15, y], [x + 15, y]]);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', [[x - 15 - i * 3 + i * 5, y + i * 2], [x + 15 + i * 3 + i * 5, y + i * 2]]);
+  await touch('touchEnd', []);
+  let after = await onScreen(before), end = [x + 50, y + 20];
+  const drift = Math.hypot(after[0] - end[0], after[1] - end[1]);
+  if (drift > 2) fails.push(`${file}: pinch drifted ${drift.toFixed(1)}px from under the fingers`);
+  await page.evaluate(() => { view = { x: 0, y: 0, w: W, h: H }; render(); });
+  await page.waitForTimeout(400);
+  before = await under(x, y);
+  await page.touchscreen.tap(x, y); await page.waitForTimeout(60); await page.touchscreen.tap(x, y); await page.waitForTimeout(400);
+  after = await onScreen(before);
+  const dt = Math.hypot(after[0] - x, after[1] - y), zoomed = await page.evaluate(() => W / view.w);
+  if (dt > 2 || zoomed < 1.5) fails.push(`${file}: double-tap moved the tapped point ${dt.toFixed(1)}px (zoom ${zoomed.toFixed(2)}x)`);
+  await page.evaluate(() => reset());
+  return `, zoom checked`;
+}
+
 async function testPlacePage(page, file, fails) {
   const data = await page.evaluate(() => DATA);
   const total = data.quiz.length;
@@ -180,6 +234,7 @@ async function testPlacePage(page, file, fails) {
     try {
       const mode = await page.evaluate(() => DATA.mode);
       summary = mode === 'place' ? await testPlacePage(page, file, mine) : await testTypingPage(page, file, mine);
+      if (ZOOM_PAGES.includes(file)) summary += await testZoom(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);
