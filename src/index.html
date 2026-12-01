@@ -61,13 +61,13 @@
       __THEME_BTN__
     </div>
     <p class="tag">Map quizzes. Type a name and it lights up on the map.</p>
-    <div class="chip" id="summary" role="status"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2.2 2.2L11 6.2"/></svg><span></span></div>
+    <div class="chip" id="summary" role="status">__ICON_check__<span></span></div>
   </header>
 
   <main class="games">
     <section class="game" aria-labelledby="g1">
       <div class="ghead">
-        <div class="gicon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/></svg></div>
+        <div class="gicon">__ICON_globe__</div>
         <div><h2 id="g1">Countries</h2><p class="gdesc">Type each country and watch it light up.</p></div>
       </div>
       <div class="btns">
@@ -77,7 +77,7 @@
 
     <section class="game" aria-labelledby="g2">
       <div class="ghead">
-        <div class="gicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3 1.1-6.5L2.6 9.3l6.5-.9z"/></svg></div>
+        <div class="gicon">__ICON_star__</div>
         <div><h2 id="g2">World capitals</h2><p class="gdesc">Name the capital and its country lights up.</p></div>
       </div>
       <div class="btns">
@@ -87,7 +87,7 @@
 
     <section class="game" aria-labelledby="g3">
       <div class="ghead">
-        <div class="gicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3"/><path d="M5 4h13l-2.5 4.5L18 13H5"/></svg></div>
+        <div class="gicon">__ICON_flag__</div>
         <div><h2 id="g3">United States</h2><p class="gdesc">Learn all 50 states and their capitals.</p></div>
       </div>
       <div class="btns">
@@ -97,7 +97,7 @@
 
     <section class="game" aria-labelledby="g4">
       <div class="ghead">
-        <div class="gicon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg></div>
+        <div class="gicon">__ICON_target__</div>
         <div><h2 id="g4">Place it</h2><p class="gdesc">We name a place, you tap it. Wrong taps get a hot-or-cold hint.</p></div>
       </div>
       <div class="btns">
@@ -111,7 +111,7 @@
 <script>__THEME_JS__</script>
 <script>
 (function () {
-  var CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
+  var CHECK = '__ICON_check__';
   var links = document.querySelectorAll('a[data-slug]'), done = 0;
   for (var i = 0; i < links.length; i++) {
     var a = links[i], rec = null;

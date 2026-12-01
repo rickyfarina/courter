@@ -65,7 +65,8 @@
   .lbl { font-size: 20px; font-weight: 600; fill: #fff; stroke: rgba(0,0,0,.45); stroke-width: 3.5px;
     paint-order: stroke; text-anchor: middle; pointer-events: none; }
   .zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
-  .zoom button { width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1; }
+  .zoom button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+  .zoom .ico { width: 20px; height: 20px; }
   .tip { position: absolute; left: 8px; bottom: 8px; background: var(--card); border: 1px solid var(--line);
     border-radius: var(--r-sm); padding: 6px 10px; font-size: var(--fs-sm); font-weight: 600; opacity: 0; transition: opacity var(--dur) var(--ease);
     pointer-events: none; }
@@ -82,6 +83,7 @@
   .place #inp { display: none; }
   .hot { display: none; min-height: 20px; margin: var(--sp-2) 2px 0; font-size: var(--fs-sm); font-weight: 600; }
   .place .hot { display: block; }
+  .hot .ico { display: inline-block; vertical-align: -.2em; margin-right: 4px; }
   .hot.good { color: var(--found); }
   .hot.bad { color: var(--miss); }
   .c.wrong { fill: var(--warn); }
@@ -121,7 +123,7 @@
   <div class="top">
     <div class="titlerow">
       <h1 id="title"></h1>
-      <button id="theme" class="theme-btn" type="button" aria-label="Switch to light theme"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      <button id="theme" class="theme-btn" type="button" aria-label="Switch to light theme"><span class="sun"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><span class="moon"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span></button>
     </div>
     <div class="stats">
       <div class="score"><span id="n">0</span><small> / <span id="tot"></span></small></div>
@@ -142,9 +144,9 @@
   <div class="mapcard" id="mapcard">
     <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="zoom">
-      <button id="zin" aria-label="Zoom in">+</button>
-      <button id="zout" aria-label="Zoom out">−</button>
-      <button id="zfit" aria-label="Reset view" style="font-size:14px">⤢</button>
+      <button id="zin" aria-label="Zoom in"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button id="zout" aria-label="Zoom out"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></button>
+      <button id="zfit" aria-label="Reset view"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
     </div>
     <div class="tip" id="tip"></div>
   </div>
@@ -603,7 +605,8 @@ const MAX_TRIES = 3;
 let order = [], pos = 0, tries = 0, lastKm = null;
 const hotEl = document.getElementById('hot'), targetEl = document.getElementById('target');
 function current() { return over ? null : items[order[pos]] || null; }
-function hot(txt, cls) { hotEl.textContent = txt; hotEl.className = 'hot' + (cls ? ' ' + cls : ''); }
+const ICON = { check: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', close: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>', arrowUp: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg>' };
+function hot(txt, cls, icon, deg) { hotEl.textContent = txt; if (icon) { hotEl.insertAdjacentHTML('afterbegin', ICON[icon]); const s = hotEl.firstChild; if (deg) s.style.transform = `rotate(${deg}deg)`; } hotEl.className = 'hot' + (cls ? ' ' + cls : ''); }
 function showTarget() { const t = current(); targetEl.textContent = t ? t.name : ''; }
 function placeReset() {
   order = items.map((_, i) => i);
@@ -626,11 +629,11 @@ for (const a of items) for (const b of items) span = Math.max(span, km(a, b));
 // Rough km per map unit, for taps on the sea where there's no country centre to measure from.
 const kmPerUnit = (() => { const r = []; for (let i = 0; i < items.length; i++) { const a = items[i], b = items[(i * 7 + 3) % items.length];
   const d = Math.hypot(a.cx - b.cx, a.cy - b.cy); if (d > 20) r.push(km(a, b) / d); } r.sort((x, y) => x - y); return r[r.length >> 1] || 1; })();
-const DIRS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'], ARROWS = '\u2191\u2197\u2192\u2198\u2193\u2199\u2190\u2196';
+const DIRS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
 function direction(fx, fy, tx, ty) { // on-screen direction from the tap to the target (up = north on these maps)
   const ang = Math.atan2(tx - fx, -(ty - fy)) / RAD;  // 0 = up, 90 = right
   const i = ((Math.round(ang / 45) % 8) + 8) % 8;
-  return ARROWS[i] + ' ' + DIRS[i];
+  return { i, word: DIRS[i] };
 }
 function heat(d) {
   const f = d / span;
@@ -641,7 +644,7 @@ function guess(id, pt) {
   start();
   if (id === t.id) {
     markFound(t);
-    hot(`\u2713 ${t.name}${tries ? ` (on try ${tries + 1})` : ''}`, 'good');
+    hot(`${t.name}${tries ? ` (on try ${tries + 1})` : ''}`, 'good', 'check');
     return next();
   }
   tries++;
@@ -653,13 +656,14 @@ function guess(id, pt) {
     t.revealed = true; t.el.classList.add('miss'); pulse(t);
     if (t.ring) t.ring.classList.add('miss'); addLabel(t);
     const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = t.name; listEl.prepend(chip);
-    hot(`\u2717 ${t.name} is the one in red.`, 'bad');
+    hot(`${t.name} is the one in red.`, 'bad', 'close');
     return next();
   }
   const trend = lastKm == null ? '' : d < lastKm - 1 ? ' Warmer.' : d > lastKm + 1 ? ' Colder.' : '';
   lastKm = d;
   const rounded = d < 100 ? Math.max(10, Math.round(d / 10) * 10) : Math.round(d / 50) * 50;
-  hot(`${heat(d)}: about ${rounded.toLocaleString('en-US')} km off. Go ${direction(from[0], from[1], t.cx, t.cy)}.${trend} (${MAX_TRIES - tries} ${MAX_TRIES - tries === 1 ? 'try' : 'tries'} left)`, 'bad');
+  const dir = direction(from[0], from[1], t.cx, t.cy);
+  hot(`${heat(d)}: about ${rounded.toLocaleString('en-US')} km off. Go ${dir.word}.${trend} (${MAX_TRIES - tries} ${MAX_TRIES - tries === 1 ? 'try' : 'tries'} left)`, 'bad', 'arrowUp', dir.i * 45);
 }
 function next() {
   pos++; tries = 0; lastKm = null;
@@ -687,6 +691,9 @@ if (!PLACE) inp.focus();
     btn.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
     if (meta) meta.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
   }
+  // Keep focus where it was (e.g. the answer box) so the phone keyboard stays open. Keyboard use is unaffected.
+  btn.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+  btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
   btn.addEventListener('click', function () {
     var next = root.dataset.theme === 'light' ? 'dark' : 'light';
     root.dataset.theme = next;

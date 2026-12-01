@@ -16,12 +16,18 @@ const REGIONS = require('./regions');
 const COUNTRIES = require('./data/countries');
 const STATES = require('./data/us-states');
 const { norm } = require('./match');
+const ICONS = require('./icons');
+// __ICON_<name>__ -> inline svg from src/icons.js (unknown names fail the build).
+const withIcons = html => html.replace(/__ICON_([A-Za-z0-9]+)__/g, (m, n) => {
+  if (!ICONS[n]) throw new Error(`unknown icon ${m}; known: ${Object.keys(ICONS).join(', ')}`);
+  return ICONS[n];
+});
 
 const OUT = path.join(__dirname, '..', 'docs');
 const TEMPLATE = fs.readFileSync(path.join(__dirname, 'template.html'), 'utf8');
 const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8').trim();
 const THEME = { __THEME_HEAD__: read('theme-head.js'), __THEME_JS__: read('theme.js'), __THEME_BTN__: read('theme-btn.html') };
-const withTheme = html => html.replace(/__THEME_(?:HEAD|JS|BTN)__/g, k => THEME[k]);
+const withTheme = html => withIcons(html.replace(/__THEME_(?:HEAD|JS|BTN)__/g, k => THEME[k]));
 const COUNTRY_REGIONS = ['western', 'africa', 'europe', 'asia', 'oceania'];
 
 function readJson(pkgPath) { return JSON.parse(fs.readFileSync(require.resolve(pkgPath))); }
