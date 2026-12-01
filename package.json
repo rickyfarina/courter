@@ -5,7 +5,8 @@
   "description": "Mobile-first geography map quizzes, built as static pages for GitHub Pages.",
   "scripts": {
     "build": "node src/build.js",
-    "test": "node test/run-tests.js"
+    "test": "node test/run-tests.js",
+    "contrast": "node src/tools/check-contrast.js"
   },
   "license": "MIT",
   "dependencies": {
@@ -15,6 +16,7 @@
     "world-atlas": "^2.0.2"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "flag-icons": "^7.6.0",
     "playwright": "1.63.0"
   }

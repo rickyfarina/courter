@@ -1453,6 +1453,199 @@ async function testBordersPage(page, file, fails) {
   return `10 countries, ${typed} neighbours typed to ${fin}/${total}`;
 }
 
+// ---------- accessibility ----------
+// axe-core on the home page and one page per layout, in both themes, plus the results dialog. Only 'serious' and 'critical'
+// violations fail. Nothing is switched off: if a rule must be silenced for one selector, add it to AXE_EXCLUDE with the reason
+// (the map's country paths are not an issue today: the svg is role=img, so axe treats the paths as decoration).
+const AXE_PAGES = ['index', 'world', 'europe-flags', 'world-flagpick', 'world-hotcold', 'daily', 'world-borders', 'world-size-area', 'us-place'];
+const AXE_EXCLUDE = [];   // [{ rule, selector, why }]
+async function runAxe(page, label, fails) {
+  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+  const res = await page.evaluate(async skip => {
+    const rules = {}; for (const r of skip) rules[r.rule] = { enabled: false };
+    const r = await axe.run(document, { rules, resultTypes: ['violations'] });
+    return r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => ({ id: v.id, impact: v.impact, help: v.help, targets: v.nodes.map(n => n.target.join(' ')) }));
+  }, AXE_EXCLUDE);
+  for (const v of res) fails.push(`${label}: axe ${v.impact} ${v.id} (${v.help}): ${v.targets.slice(0, 4).join(' | ')}${v.targets.length > 4 ? ` (+${v.targets.length - 4} more)` : ''}`);
+  return res.length;
+}
+async function testA11y(browser, fails) {
+  let n = 0;
+  for (const theme of ['dark', 'light']) {
+    const context = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+    await context.addInitScript(t => { try { localStorage.setItem('courter-theme', t); } catch (e) {} }, theme);
+    for (const name of [...AXE_PAGES, 'europe:dialog']) {
+      const [f, state] = name.split(':'), file = f + '.html';
+      if (!fs.existsSync(path.join(DOCS, file))) { fails.push(`a11y: ${file} is missing`); continue; }
+      const page = await context.newPage(), errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('console', m => { const loc = m.location().url || ''; if (m.type() === 'error' && !FONT_HOST.test(loc) && !(/Failed to load resource/.test(m.text()) && !loc.startsWith('file:'))) errors.push('console: ' + m.text()); });
+      await page.goto('file://' + path.join(DOCS, file));
+      const label = `a11y ${file}${state ? ' (' + state + ')' : ''} [${theme}]`;
+      if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== theme) fails.push(`${label}: theme was not applied`);
+      if (state === 'dialog') {   // give up on Europe, then check the results card
+        await page.click('#give');
+        await page.locator('[role=dialog]').waitFor({ state: 'visible', timeout: 3000 });
+        await page.waitForTimeout(400);   // the card fades in
+      }
+      for (const e of errors) fails.push(`${label}: ${e}`);   // (axe itself fetches the stylesheet by XHR, which file:// pages log as a CORS error, so it runs after this check)
+      await runAxe(page, label, fails);
+      n++;
+      await page.close();
+    }
+    await context.close();
+  }
+  return `${n} page states x axe (serious / critical), dark and light`;
+}
+
+// Structure that screen readers rely on and axe cannot judge: map label, icon buttons, list roles, the live region.
+async function testA11yStructure(browser, fails) {
+  const context = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+  const open = async f => { const p = await context.newPage(); await p.goto('file://' + path.join(DOCS, f)); return p; };
+  let p = await open('europe.html');
+  const info = await p.evaluate(() => ({
+    role: svg.getAttribute('role'), label: svg.getAttribute('aria-label'), live: document.querySelectorAll('[aria-live]').length,
+    liveRole: document.getElementById('live').getAttribute('aria-live'), srOnly: getComputedStyle(document.getElementById('live')).position,
+    icons: ['zin', 'zout', 'zfit', 'theme'].map(id => document.getElementById(id).getAttribute('aria-label')),
+    svgsHidden: [...document.querySelectorAll('button svg, .logo')].every(s => s.getAttribute('aria-hidden') === 'true'),
+    main: document.querySelectorAll('main').length, list: document.getElementById('list').getAttribute('role'),
+  }));
+  if (info.role !== 'img' || info.label !== 'Map of Europe') fails.push(`europe.html: map svg role/label is "${info.role}" / "${info.label}"`);
+  if (info.liveRole !== 'polite' || info.srOnly !== 'absolute') fails.push('europe.html: #live is not a visually hidden polite region');
+  if (info.icons.some(l => !l)) fails.push(`europe.html: icon buttons without aria-label: ${info.icons.join(', ')}`);
+  if (!info.svgsHidden) fails.push('europe.html: an icon svg is not aria-hidden');
+  if (info.main !== 1 || info.list !== 'list') fails.push('europe.html: expected one <main> and a role=list answers list');
+  // found answers are announced with the running count (the text is replaced, not appended), and finishing is announced
+  const inp = p.locator('#inp'), live = p.locator('#live');
+  await inp.pressSequentially('France', { delay: 10 });
+  await p.waitForFunction(() => /^France\. 1 of 45\./.test(document.getElementById('live').textContent), null, { timeout: 2000 }).catch(() => {});
+  const t1 = (await live.textContent()).trim();
+  if (t1 !== 'France. 1 of 45.') fails.push(`europe.html: live text after France is "${t1}"`);
+  await inp.pressSequentially('Spain', { delay: 5 }); await inp.pressSequentially('Italy', { delay: 5 });   // fast typing: only the latest is kept
+  await p.waitForTimeout(400);
+  const t2 = (await live.textContent()).trim();
+  if (t2 !== 'Italy. 3 of 45.') fails.push(`europe.html: after fast typing live text is "${t2}", expected only the latest`);
+  await p.click('#give'); await p.waitForTimeout(400);
+  const t3 = (await live.textContent()).trim();
+  if (!/^Finished: 3 of 45 in \d+:\d\d\.$/.test(t3)) fails.push(`europe.html: finish announcement is "${t3}"`);
+  await p.close();
+
+  // hot and cold: the guess list is a real list, rows are buttons, the guess is announced by the #hot status line with the name
+  p = await open('world-hotcold.html');
+  await p.evaluate(() => courterTest.setTarget('250'));   // France
+  await p.locator('#inp').pressSequentially('Spain', { delay: 10 });
+  await p.waitForSelector('#list .grow');
+  const hc = await p.evaluate(() => ({ list: document.getElementById('list').getAttribute('role'), li: document.querySelectorAll('#list > [role=listitem] > button.grow').length,
+    hot: document.getElementById('hot').textContent, live: document.getElementById('hot').getAttribute('aria-live'), rowName: document.querySelector('#list .grow').textContent }));
+  if (hc.list !== 'list' || hc.li !== 1) fails.push(`world-hotcold.html: guess list is not role=list > listitem > button (${JSON.stringify(hc)})`);
+  if (!/^Spain: \w+ — [\d,]+ km away|^Spain: Burning — borders it/.test(hc.hot) || hc.live !== 'polite') fails.push(`world-hotcold.html: guess status is "${hc.hot}" (aria-live ${hc.live})`);
+  await p.close();
+
+  // place it: the screen reader note, and Skip by keyboard
+  p = await open('us-place.html');
+  const note = await p.evaluate(() => { const n = document.getElementById('place-note'); return { text: n && n.textContent, desc: svg.getAttribute('aria-describedby'), pos: n && getComputedStyle(n).position }; });
+  if (!note.text || !/tap/.test(note.text) || note.desc !== 'place-note' || note.pos !== 'absolute') fails.push('us-place.html: missing hidden "needs tapping" note');
+  await p.evaluate(() => { const h = document.querySelector('h1'); h.tabIndex = -1; h.focus(); });
+  for (let i = 0; i < 4 && (await p.evaluate(() => document.activeElement.id)) !== 'give'; i++) await p.keyboard.press('Tab');
+  if ((await p.evaluate(() => document.activeElement.id)) !== 'give') fails.push('us-place.html: Tab did not reach Skip');
+  await p.keyboard.press('Enter');
+  if (!(await p.evaluate(() => items.some(i => i.revealed) && /is the one in red/.test(document.getElementById('hot').textContent)))) fails.push('us-place.html: Skip by keyboard did not reveal the answer');
+  await p.close();
+  await context.close();
+  return 'map label, icon buttons, list roles, live announcements, place-it note';
+}
+
+// Keyboard-only play and visible focus.
+async function testKeyboard(browser, fails) {
+  const context = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+  const errors = [];
+  const watch = p => {
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('console', m => { const loc = m.location().url || ''; if (m.type() === 'error' && !FONT_HOST.test(loc) && !(/Failed to load resource/.test(m.text()) && !loc.startsWith('file:'))) errors.push('console: ' + m.text()); });
+  };
+  // "the top of the page": make the title the sequential-focus starting point, so the next Tab is the first control
+  const toTop = p => p.evaluate(() => { const h = document.querySelector('h1'); h.tabIndex = -1; h.focus(); });
+  const active = p => p.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.tagName) : ''; });
+  const ring = p => p.evaluate(() => { const c = getComputedStyle(document.activeElement); return `${c.outlineStyle} ${c.outlineWidth} ${c.outlineColor}`; });
+  const accent = p => p.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--accent)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+
+  // --- europe.html ---
+  let p = await context.newPage(); watch(p);
+  await p.goto('file://' + path.join(DOCS, 'europe.html'));
+  await toTop(p);
+  const order = [], rings = [];
+  for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); order.push(await active(p)); rings.push(await ring(p)); }
+  if (order.join() !== 'theme,inp,give,reset') fails.push(`europe.html: Tab order is ${order.join(', ')}, expected theme, inp, give, reset`);
+  const acc = await accent(p);
+  for (let i = 0; i < rings.length; i++) if (rings[i] !== `solid 2px ${acc}`) fails.push(`europe.html: focus ring on ${order[i]} is "${rings[i]}", expected "solid 2px ${acc}"`);
+  await p.keyboard.press('Shift+Tab');   // back to Give up
+  await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Tab');
+  if ((await active(p)) !== 'give') fails.push('europe.html: could not return to Give up with Shift+Tab / Tab');
+  const dlg = p.locator('[role=dialog]');
+  await p.keyboard.press('Enter');
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (!(await dlg.isVisible())) fails.push('europe.html: Enter on Give up did not open the results dialog');
+  const inDlg = () => p.evaluate(() => !!document.activeElement.closest('[role=dialog]'));
+  if (!(await inDlg())) fails.push(`europe.html: focus is not inside the dialog after it opens (on ${await active(p)})`);
+  for (let i = 0; i < 8; i++) { await p.keyboard.press('Tab'); if (!(await inDlg())) { fails.push('europe.html: Tab left the open dialog'); break; } }
+  for (let i = 0; i < 8; i++) { await p.keyboard.press('Shift+Tab'); if (!(await inDlg())) { fails.push('europe.html: Shift+Tab left the open dialog'); break; } }
+  await p.keyboard.press('Escape');
+  if (await dlg.isVisible()) fails.push('europe.html: Escape did not close the dialog');
+  // the answer box is disabled once the quiz is over, so focus goes back to the button that reopens the card
+  if ((await active(p)) !== 'give') fails.push(`europe.html: after Escape focus is on "${await active(p)}", expected the Results button`);
+  await p.keyboard.press('Enter');
+  if (!(await dlg.isVisible())) fails.push('europe.html: Enter on Results did not reopen the dialog');
+  for (let i = 0; i < 8 && (await active(p)) !== 'res-close'; i++) await p.keyboard.press('Tab');
+  if ((await active(p)) !== 'res-close') fails.push('europe.html: Tab did not reach Close');
+  await p.keyboard.press('Enter');
+  if (await dlg.isVisible() || (await active(p)) !== 'give') fails.push('europe.html: Close by keyboard did not close the dialog and return focus');
+  await p.keyboard.press('Tab');   // Reset
+  if ((await active(p)) !== 'reset') fails.push(`europe.html: expected Reset after Results, on "${await active(p)}"`);
+  await p.keyboard.press('Space');
+  if ((await active(p)) !== 'inp' || !(await p.evaluate(() => !inp.disabled && !over))) fails.push('europe.html: Reset by keyboard did not give the answer box focus');
+  // typing is not interrupted: focus stays in the box while answers land
+  await p.keyboard.type('Norway');
+  if ((await active(p)) !== 'inp' || (await p.locator('#n').textContent()) !== '1') fails.push('europe.html: typing after Reset lost focus or did not score');
+  await p.close();
+
+  // --- world-flagpick.html: 3 questions with Tab + Enter only ---
+  p = await context.newPage(); watch(p);
+  await p.goto('file://' + path.join(DOCS, 'world-flagpick.html'));
+  await toTop(p);
+  const optIndex = () => p.evaluate(() => opts.findIndex(o => o.b === document.activeElement));
+  for (let i = 0; i < 12 && (await optIndex()) < 0; i++) await p.keyboard.press('Tab');
+  if ((await optIndex()) !== 0) fails.push(`world-flagpick.html: Tab did not reach the first flag choice (on "${await active(p)}")`);
+  if ((await ring(p)) !== `solid 2px ${acc}`) fails.push(`world-flagpick.html: focus ring on a flag choice is "${await ring(p)}"`);
+  let right = 0;
+  for (let q = 0; q < 3; q++) {
+    const want = await p.evaluate(() => opts.findIndex(o => o.it === current())), tid = await p.evaluate(() => current().id);
+    if ((await optIndex()) !== 0) { fails.push(`world-flagpick.html: question ${q + 1}: focus did not start on the first choice`); break; }
+    for (let i = 0; i < want; i++) await p.keyboard.press('Tab');
+    if ((await optIndex()) !== want) { fails.push(`world-flagpick.html: question ${q + 1}: could not Tab to choice ${want + 1}`); break; }
+    await p.keyboard.press('Enter');
+    right = Number(await p.locator('#n').textContent());
+    try { await p.waitForFunction(id => current() && current().id !== id && !locked, tid, { timeout: 4000 }); } catch { fails.push(`world-flagpick.html: question ${q + 1} did not advance`); break; }
+  }
+  if (right !== 3) fails.push(`world-flagpick.html: score after 3 keyboard answers is ${right}`);
+  if ((await optIndex()) !== 0) fails.push('world-flagpick.html: focus did not move to the next question\'s first choice');
+  await p.close();
+
+  // --- reduced motion: map glides jump, CSS transitions off ---
+  const rm = await browser.newContext({ ...devices['iPhone 14 Pro'], reducedMotion: 'reduce' });
+  p = await rm.newPage(); watch(p);
+  await p.goto('file://' + path.join(DOCS, 'europe.html'));
+  const w0 = await p.evaluate(() => view.w);
+  await p.click('#zin'); await p.waitForTimeout(60);   // a 180 ms glide would still be underway
+  const w1 = await p.evaluate(() => view.w);
+  if (Math.abs(w1 - w0 * .5) > .5) fails.push(`europe.html: reduced motion: zoom did not jump (${w0} -> ${w1})`);
+  const td = await p.evaluate(() => getComputedStyle(document.querySelector('.c')).transitionDuration + ' ' + getComputedStyle(document.getElementById('bar')).transitionDuration);
+  if (td !== '0s 0s') fails.push(`europe.html: reduced motion: transitions are "${td}"`);
+  await rm.close();
+  for (const e of errors) fails.push(`keyboard tests: ${e}`);
+  await context.close();
+  return 'europe Tab order + focus rings + dialog focus / Escape, flagpick by Tab + Enter, reduced motion';
+}
+
 (async () => {
   const filters = process.argv.slice(2);
   if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
@@ -1511,6 +1704,13 @@ async function testBordersPage(page, file, fails) {
   }
 
   for (const f of ['index.html', 'europe.html']) if (!filters.length && fs.existsSync(path.join(DOCS, f))) await testTheme(context, f, fails);
+
+  for (const [word, name, fn] of [['a11y', 'accessibility (axe)  ', testA11y], ['a11y', 'accessibility markup ', testA11yStructure], ['keyboard', 'keyboard play       ', testKeyboard]])
+    if (!filters.length || filters.some(w => word.includes(w) || w.includes(word) || (word === 'a11y' && /^(axe|access)/.test(w)))) {
+      const t0 = Date.now(), before = fails.length;
+      const r = await fn(browser, fails).catch(e => { fails.push(`${name.trim()}: crashed: ${e.message}`); return 'crashed'; });
+      console.log(`${fails.length > before ? 'FAIL' : 'PASS'}  ${name} ${r}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    }
 
   for (const f of ['africa.html', 'africa-place.html'])
     if (fs.existsSync(path.join(DOCS, f)) && (!filters.length || filters.some(w => f.includes(w)))) await testResults(browser, f, fails);

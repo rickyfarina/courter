@@ -39,17 +39,17 @@
   .rb:active { transform: scale(.97); }
   .rb.wide { grid-column: span 2; background: var(--accent); border-color: transparent; color: var(--on-accent); }
   .rb.wide:hover { filter: brightness(1.08); }
-  .rb.wide .rs { color: inherit; opacity: .8; }
+  .rb.wide .rs { color: inherit; opacity: .85; }
   .rl { font-weight: 600; font-size: var(--fs-md); line-height: 1.2; overflow-wrap: anywhere; }
   .rs { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
   .rs svg { width: 14px; height: 14px; flex: none; }
-  .rb.done:not(.wide) .rs { color: var(--found); }
+  .rb.done:not(.wide) .rs { color: var(--found-text); }
   .rb.done:not(.wide) { border-color: color-mix(in srgb, var(--found) 45%, var(--line)); }
   .rb.done.wide .rs svg { color: inherit; }
   .game.daily { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
   .game.daily .ghead { margin-bottom: var(--sp-3); }
   .dstat { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
-  .dstat.done #daily-today { color: var(--found); font-weight: 600; }
+  .dstat.done #daily-today { color: var(--found-text); font-weight: 600; }
   .daily-go { align-items: center; min-height: 52px; background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; font-size: var(--fs-md); }
   .daily-go:hover { filter: brightness(1.08); }
   footer { margin-top: var(--sp-5); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }

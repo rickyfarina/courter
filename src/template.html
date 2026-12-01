@@ -21,7 +21,7 @@
   .bar i { display: block; height: 100%; width: 0; background: var(--found); transition: width var(--dur) var(--ease); }
   .row { display: flex; gap: var(--sp-2); }
   input[type=text] { flex: 1; min-width: 0; font-size: var(--fs-lg); padding: 11px 13px; border-radius: var(--r-md);
-    border: 2px solid var(--line); background: var(--card); color: var(--ink); outline: none; }
+    border: 2px solid var(--line); background: var(--card); color: var(--ink); }
   input[type=text] { font-family: inherit; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
   input[type=text]:focus { border-color: var(--accent); }
   input.bad { animation: shake .25s; }
@@ -54,6 +54,9 @@
   .conts::-webkit-scrollbar { display: none; }
   .conts .chip { flex: none; min-height: 44px; padding: 0 var(--sp-4); font-size: var(--fs-sm); font-family: inherit; color: var(--ink); cursor: pointer; }
   .conts .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  /* the row scrolls, so its focus ring is drawn inside the chip (an outside ring would be clipped) */
+  .conts .chip:focus-visible { outline-offset: -3px; }
+  .conts .chip[aria-pressed="true"]:focus-visible { outline-color: var(--on-accent); }
   .hit { fill: transparent; stroke: none; pointer-events: all; }
   .lbl { font-size: 20px; font-weight: 600; fill: #fff; stroke: rgba(0,0,0,.45); stroke-width: 3.5px;
     paint-order: stroke; text-anchor: middle; pointer-events: none; }
@@ -67,7 +70,7 @@
   .hint { color: var(--muted); font-size: var(--fs-sm); margin: 8px 2px; }
   .list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .chip { font-size: var(--fs-sm); padding: var(--sp-1) 10px; border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--line); }
-  .chip.miss { border-color: var(--miss); color: var(--miss); }
+  .chip.miss { border-color: var(--miss); color: var(--miss-text); }
   .ask { flex: 1; min-width: 0; display: none; align-items: center; gap: 8px; font-size: var(--fs-lg); padding: 9px 12px;
     border-radius: var(--r-md); border: 2px solid var(--accent); background: var(--card); }
   .ask span { color: var(--muted); font-size: 15px; }
@@ -143,8 +146,8 @@
   .hot { display: none; min-height: 20px; margin: var(--sp-2) 2px 0; font-size: var(--fs-sm); font-weight: 600; }
   .place .hot, .hotcold .hot, .flags .hot, .learn .hot, .curr .hot, .fpick .hot { display: block; }
   .hot .ico { display: inline-block; vertical-align: -.2em; margin-right: 4px; }
-  .hot.good { color: var(--found); }
-  .hot.bad { color: var(--miss); }
+  .hot.good { color: var(--found-text); }
+  .hot.bad { color: var(--miss-text); }
   .c.wrong { fill: var(--warn); }
   /* hot and cold: guesses are coloured by distance band b0 (borders it) .. b5 (far away); colours live in courter.css */
   .b0 { --gc: var(--h0); } .b1 { --gc: var(--h1); } .b2 { --gc: var(--h2); } .b3 { --gc: var(--h3); } .b4 { --gc: var(--h4); } .b5 { --gc: var(--h5); }
@@ -169,7 +172,7 @@
   .grow .gd { flex: none; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
   .grow.new { border-color: var(--accent); animation: newrow .9s var(--ease); }
   .grow.win .sw { background: var(--found); }
-  .grow.win .gd { color: var(--found); font-weight: 600; }
+  .grow.win .gd { color: var(--found-text); font-weight: 600; }
   .grow.lost .sw { background: var(--miss); }
   @keyframes newrow { from { background: color-mix(in srgb, var(--accent) 28%, var(--card)); } }
   .done { margin-top: 10px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
@@ -196,7 +199,7 @@
   .resbest.new { color: var(--accent); font-weight: 700; }
   .resmiss { margin-top: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); }
   .resmiss summary { padding: var(--sp-3); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
-  .resmiss ul { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-3); max-height: 26vh; overflow-y: auto; font-size: var(--fs-sm); color: var(--miss); }
+  .resmiss ul { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-3); max-height: 26vh; overflow-y: auto; font-size: var(--fs-sm); color: var(--miss-text); }
   .resmiss li { padding: 3px 0; }
   .resbtns { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-4); }
   .resbtns button { min-height: 44px; width: 100%; }
@@ -204,7 +207,7 @@
 </style>
 </head>
 <body>
-<div class="wrap">
+<main class="wrap">
   <div class="top">
     <div class="titlerow">
       <h1 id="title"></h1>
@@ -229,7 +232,7 @@
 
   <div class="conts" id="conts" role="group" aria-label="Jump to a continent" hidden></div>
   <div class="mapcard" id="mapcard">
-    <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img"></svg>
     <div class="zoom">
       <button id="zin" aria-label="Zoom in">__ICON_plus__</button>
       <button id="zout" aria-label="Zoom out">__ICON_minus__</button>
@@ -239,8 +242,8 @@
   </div>
   <div class="hint" id="hint"></div>
   <div class="done" id="done"></div>
-  <div class="list" id="list" aria-label="Your guesses, closest first"></div>
-</div>
+  <div class="list" id="list" role="list" aria-label="Answers so far"></div>
+</main>
 <div class="res" id="res">
   <div class="rescard" role="dialog" aria-modal="true" aria-labelledby="res-h">
     <h2 id="res-h"></h2>
@@ -252,7 +255,7 @@
     </div>
     <p class="resbest" id="res-best"></p>
     <p class="resbest" id="res-next" hidden></p>
-    <details class="resmiss" id="res-miss" open><summary id="res-miss-h"></summary><ul id="res-miss-list"></ul></details>
+    <details class="resmiss" id="res-miss" open><summary id="res-miss-h"></summary><ul id="res-miss-list" tabindex="0" aria-label="Missed answers"></ul></details>
     <div class="resbtns">
       <button class="primary" id="res-again">Play again</button>
       <button id="res-share">Share</button>
@@ -260,6 +263,8 @@
     </div>
   </div>
 </div>
+
+<div id="live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 const DATA = __DATA__;
@@ -290,6 +295,10 @@ if (SIZE) document.body.classList.add('fpick', 'size');
 if (CPICK) document.body.classList.add('cpick');
 document.getElementById('title').textContent = DATA.heading;
 inp.placeholder = DATA.placeholder;
+svg.setAttribute('aria-label', 'Map of ' + DATA.title);   // the individual countries stay unlabelled: there are too many, and the quiz would be given away
+inp.setAttribute('aria-label', DATA.placeholder ? DATA.placeholder.replace(/\u2026$/, '') : 'Answer');
+const HOTVIS = PLACE || HOT || FLAGS || LEARN || CURR || FPICK || BORD || SIZE;   // modes that show the #hot status line (it is an aria-live region itself)
+document.getElementById('list').setAttribute('aria-label', HOT ? 'Your guesses, closest first' : BORD ? 'Neighbours found' : SIZE ? 'Pairs answered' : 'Answers so far');
 // In the capitals quizzes the answer is the capital and `place` is its country or state.
 const tipText = it => it.place ? `${it.name} \u2014 ${it.place}` : it.name;
 document.getElementById('hint').textContent = DATA.hint;
@@ -315,7 +324,9 @@ function mk(tag, attrs, parent) {
 }
 svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 const gCtx = mk('g', {}, svg), gC = mk('g', {}, svg), gR = mk('g', {}, svg), gL = mk('g', {}, svg), gP = mk('g', { 'pointer-events': 'none' }, svg);
-const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+let REDUCED = !!(RM && RM.matches);
+if (RM && RM.addEventListener) RM.addEventListener('change', e => { REDUCED = e.matches; });
 mk('path', { d: DATA.context, class: 'ctx' }, gCtx);
 for (const it of items) {
   it.atoll = (DATA.atolls || []).includes(it.id);
@@ -342,6 +353,7 @@ function fitSize() {
   let h = natural;
   if (ih > iw && iw < 700) { const sm = HOT || TYPED || FPICK || BORD || SIZE, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
   svg.style.height = Math.round(h) + 'px';
+  document.documentElement.style.scrollPaddingTop = (document.querySelector('.top').offsetHeight + 8) + 'px';   // keyboard focus never lands under the sticky header
   aspect = (svg.clientHeight || h) / (svg.clientWidth || cw);
 }
 // Largest-zoom-out view that fills the element's height, centred on the map.
@@ -386,6 +398,7 @@ function applyView() { clampView(); if (!raf) raf = requestAnimationFrame(render
 let anim = 0;
 function animateTo(target, ms = 180) {
   cancelAnimationFrame(anim);
+  if (REDUCED) { view.x = target.x; view.y = target.y; view.w = target.w; applyView(); return; }   // reduced motion: jump, no glide
   const from = { ...view }, t0 = performance.now();
   const step = now => {
     const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
@@ -522,6 +535,22 @@ let count = 0, started = false, t0 = 0, timer = null, over = false;
 const nEl = document.getElementById('n'), bar = document.getElementById('bar'), timeEl = document.getElementById('time');
 const listEl = document.getElementById('list'), doneEl = document.getElementById('done');
 function fmt(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+// Screen-reader announcements. #live is the one polite status region; modes that show the #hot line announce through that
+// instead (it is aria-live too), so say() is only used for what #hot does not say. The text is REPLACED (never appended) and
+// held for 120 ms, so fast typing speaks the latest answer rather than queueing dozens. Nothing is spoken while a saved daily replays.
+const liveEl = document.getElementById('live');
+let liveT = 0, liveFlip = false, restoring = false, restoredMs = 0;
+function say(txt) {
+  if (!txt || restoring) return;
+  clearTimeout(liveT);
+  liveT = setTimeout(() => { liveFlip = !liveFlip; liveEl.textContent = txt + (liveFlip ? '' : '\u00a0'); }, 120);   // the nbsp makes a repeated sentence count as a change
+}
+// One entry of the answers list (#list is role=list).
+function addChip(txt, miss, prepend) {
+  const c = document.createElement('span'); c.className = 'chip' + (miss ? ' miss' : ''); c.setAttribute('role', 'listitem'); c.textContent = txt;
+  if (prepend) listEl.prepend(c); else listEl.append(c);
+  return c;
+}
 function start() { if (started) return; started = true; t0 = Date.now();
   timer = setInterval(() => { timeEl.textContent = fmt(Math.floor((Date.now() - t0) / 1000)); }, 250); }
 function stop() { clearInterval(timer); }
@@ -545,9 +574,9 @@ function markFound(it) {
   it.el.classList.add('found'); pulse(it);
   if (it.ring) it.ring.classList.add('found');
   addLabel(it);
-  const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tipText(it);
-  listEl.prepend(chip);
+  addChip(tipText(it), false, true);
   showTip(tipText(it));
+  if (!HOTVIS) say(`${tipText(it)}. ${count} of ${pool.length}.`);
   if (!PLACE && !TYPED && !FPICK && count === pool.length) finish();   // place, flags and pick-the-flag finish from next()
 }
 function finish(gaveUp) {
@@ -562,7 +591,7 @@ function finish(gaveUp) {
   if (gaveUp) {
     for (const it of pool) if (!it.found && !it.revealed) {
       it.revealed = true; it.el.classList.add('miss'); if (it.ring) it.ring.classList.add('miss'); addLabel(it);
-      const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = tipText(it); listEl.append(chip);
+      addChip(tipText(it), true, false);
     }
     doneEl.textContent = `You got ${count} of ${pool.length}. Missed ${DATA.noun} are in red; tap any one to see ${DATA.mode === 'capitals' ? 'the answer' : 'its name'}.`;
   } else if ((PLACE || TYPED || FPICK) && count < pool.length) {
@@ -636,6 +665,7 @@ function showResults(n, secs, saved, delay) {
   for (const it of missed) { const li = document.createElement('li'); li.textContent = BORD ? it.t.name + ': ' + it.names.join(', ') : SIZE ? sizeMissLine(it) : tipText(it); ul.append(li); }
   document.getElementById('res-miss-h').textContent = BORD ? 'Missed neighbours (' + missed.reduce((a, m) => a + m.names.length, 0) + ')' : 'Missed (' + missed.length + ')';
   document.getElementById('res-miss').style.display = missed.length ? '' : 'none';
+  say(`Finished: ${n} of ${total} in ${fmt(secs)}.`);
   shareBtn.textContent = 'Share';
   clearTimeout(resT);
   if (delay) resT = setTimeout(openResults, delay); else openResults();
@@ -668,7 +698,7 @@ document.addEventListener('keydown', e => {
   if (!resEl.classList.contains('on')) return;
   if (e.key === 'Escape') { e.preventDefault(); closeResults(); }
   else if (e.key === 'Tab') { // keep focus inside the card
-    const b = [...resEl.querySelectorAll('summary, button, a[href]')].filter(x => x.offsetParent), i = b.indexOf(document.activeElement);
+    const b = [...resEl.querySelectorAll('summary, button, a[href], [tabindex="0"]')].filter(x => x.offsetParent), i = b.indexOf(document.activeElement);
     if (e.shiftKey && i <= 0) { e.preventDefault(); b[b.length - 1].focus(); }
     else if (!e.shiftKey && i === b.length - 1) { e.preventDefault(); b[0].focus(); }
   }
@@ -709,9 +739,9 @@ function check(final) {
     return;
   }
   inp.value = '';
-  if (TYPED) { start(); markFound(hit); hot(CURR ? `${hit.name} (${hit.currency})` : hit.name, 'good', 'check'); if (!LEARN) animateTo(viewOn(hit)); return next(); }
+  if (TYPED) { start(); markFound(hit); hot(CURR ? `${hit.name} (${hit.currency})` : hit.name, 'good', 'check', 0, { post: `. ${count} of ${pool.length}.` }); if (!LEARN) animateTo(viewOn(hit)); return next(); }
   if (hit.found) { // already have it: pulse it
-    pulse(hit); showTip(tipText(hit) + ' (already found)');
+    pulse(hit); showTip(tipText(hit) + ' (already found)'); if (!HOTVIS) say(tipText(hit) + ', already found.');
     return;
   }
   start(); markFound(hit);
@@ -744,7 +774,14 @@ if (LEARN) askEl.querySelector('span').textContent = `Which ${DATA.thing} is out
 if (FLAGS) { flagImg = new Image(); flagImg.alt = 'Flag to identify'; flagImg.id = 'flag'; flagImg.decoding = 'async'; askEl.append(flagImg); }
 function current() { return over ? null : items[order[pos]] || null; }   // order holds indexes into items, pool members only
 const ICON = { check: '__ICON_check__', close: '__ICON_close__', arrowUp: '__ICON_arrowUp__', thermometer: '__ICON_thermometer__' };
-function hot(txt, cls, icon, deg) { hotEl.textContent = txt; if (icon) { hotEl.insertAdjacentHTML('afterbegin', ICON[icon]); const s = hotEl.firstChild; if (deg) s.style.transform = `rotate(${deg}deg)`; } hotEl.className = 'hot' + (cls ? ' ' + cls : ''); }
+// The status line. `sr` ({pre, post}) adds screen-reader-only words around the visible text, e.g. the running count.
+function hot(txt, cls, icon, deg, sr) {
+  hotEl.textContent = txt;
+  if (sr) for (const [k, t] of [['pre', sr.pre], ['post', sr.post]]) if (t) {
+    const e = document.createElement('span'); e.className = 'sr-only'; e.textContent = t;
+    if (k === 'pre') hotEl.prepend(e); else hotEl.append(e);
+  }
+  if (icon) { hotEl.insertAdjacentHTML('afterbegin', ICON[icon]); const s = hotEl.firstChild; if (deg) s.style.transform = `rotate(${deg}deg)`; } hotEl.className = 'hot' + (cls ? ' ' + cls : ''); }
 const shuf = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
 const TWINS = ['id mc', 'td ro', 'ie ci', 'nl lu'];   // flags that look the same at a glance: never offered together
 const twins = (a, b) => { const x = a.flag.slice(6, 8), y = b.flag.slice(6, 8); return TWINS.some(p => p.includes(x) && p.includes(y)); };
@@ -767,14 +804,18 @@ function highlight(t) {   // outline one country as the current target (null cle
   hl = t;
   if (t) { t.el.classList.add('target'); if (t.ring) t.ring.classList.add('target'); gC.appendChild(t.el); }
 }
+// Did a keyboard user just press one of the choice buttons? Then the next question's first choice takes focus (the old buttons are
+// replaced, which would otherwise drop focus to the page top). Mouse and touch never match :focus-visible, so they are unaffected.
+const kbdInOpts = () => { const a = document.activeElement; return !!(a && a !== document.body && optsEl.contains(a) && a.matches(':focus-visible')); };
 function showChoices(t) {
-  const ch = queued && queued.t === t ? queued.ch : choicesFor(t);
+  const ch = queued && queued.t === t ? queued.ch : choicesFor(t), refocus = kbdInOpts();
   optsEl.textContent = ''; opts = [];
   ch.forEach((it, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-label', (CPICK ? 'Currency option ' : 'Flag option ') + (i + 1) + (CPICK ? ': ' + it.currencyUnit : ''));
     paintChoice(b, it); b.onclick = () => pick(i);
     optsEl.append(b); opts.push({ it, b });
   });
+  if (refocus && opts[0]) opts[0].b.focus();
   const n = items[order[pos + 1]];   // fetch the next question's flags ahead so the switch is instant
   queued = n ? { t: n, ch: choicesFor(n) } : null;
   preload = queued && !CPICK ? queued.ch.map(it => { const p = new Image(); p.src = it.flag; return p; }) : null;
@@ -783,14 +824,14 @@ function showChoices(t) {
 function reveal(t) {
   t.revealed = true; t.el.classList.add('miss'); pulse(t);
   if (t.ring) t.ring.classList.add('miss'); addLabel(t);
-  const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = t.name; listEl.prepend(chip);
+  addChip(t.name, true, true);
 }
 function pick(i) {
   const t = current(); if (!t || locked || !opts[i]) return;
   locked = true; start(); highlight(null);
   const o = opts[i], right = opts.find(x => x.it === t);
   right.b.classList.add('ok');
-  if (o.it === t) { markFound(t); hot(CPICK ? `${t.name}: ${t.currency}` : t.name, 'good', 'check'); nextT = setTimeout(advance, 600); return; }
+  if (o.it === t) { markFound(t); hot(CPICK ? `${t.name}: ${t.currency}` : t.name, 'good', 'check', 0, { post: `. Correct. ${count} of ${pool.length}.` }); nextT = setTimeout(advance, 600); return; }
   o.b.classList.add('no'); reveal(t); animateTo(viewOn(t));
   hot(CPICK ? `Wrong: ${t.name} uses the ${t.currency}` : `That was the flag of ${o.it.name}`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
 }
@@ -865,7 +906,7 @@ function guess(id, pt) {
   if (tries >= MAX_TRIES) { // reveal and move on
     t.revealed = true; t.el.classList.add('miss'); pulse(t);
     if (t.ring) t.ring.classList.add('miss'); addLabel(t);
-    const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = t.name; listEl.prepend(chip);
+    addChip(t.name, true, true);
     hot(`${t.name} is the one in red.`, 'bad', 'close');
     return next();
   }
@@ -881,6 +922,10 @@ function next() {
 }
 document.getElementById('give').textContent = PLACE || TYPED || FPICK || BORD || SIZE ? 'Skip' : 'Give up';
 if (PLACE) {
+  // Tapping the map has no keyboard equivalent, so say so up front for screen reader users (Skip still works by keyboard).
+  const note = document.createElement('p'); note.id = 'place-note'; note.className = 'sr-only';
+  note.textContent = 'This mode needs you to tap places on the map, so it cannot be played with a keyboard or screen reader. The Skip button works from the keyboard and shows the answer. The other quiz modes are keyboard friendly.';
+  document.querySelector('.top .row').before(note); svg.setAttribute('aria-describedby', 'place-note');
   // In this mode the first button skips the current place (it is shown in red) instead of ending the game.
   document.getElementById('give').onclick = () => {
     if (over) return openResults();
@@ -978,7 +1023,7 @@ function sizeClear() {   // back to plain land for the previous pair
   sizeShown = [];
 }
 function showPair() {
-  const p = sizeCur();
+  const p = sizeCur(), refocus = kbdInOpts();
   clearTimeout(nextT); locked = false; sizeClear();
   askEl.classList.toggle('fin', !p); targetEl.textContent = '';
   optsEl.textContent = ''; opts = [];
@@ -995,6 +1040,7 @@ function showPair() {
     optsEl.append(b); opts.push({ it, b, val });
   });
   sizeShown = [p.a, p.b];
+  if (refocus && opts[0]) opts[0].b.focus();
   hot(`Pair ${sizePos + 1} of ${SIZE_N}`);
   if (laidOut) animateTo(pairView(p.a, p.b));
 }
@@ -1011,7 +1057,7 @@ function sizePick(i) {
   const ratio = (sizeVal(big) / sizeVal(small)).toFixed(1) + '×';
   const msg = SIZE_METRIC === 'pop' ? `${big.name} has ${ratio} more people` : `${big.name} is ${ratio} bigger`;
   sizeResults.push(right);
-  const chip = document.createElement('span'); chip.className = 'chip' + (right ? '' : ' miss'); chip.textContent = right ? big.name : `${p.a.name} vs ${p.b.name}`; listEl.prepend(chip);
+  addChip(right ? big.name : `${p.a.name} vs ${p.b.name}`, !right, true);
   if (right) { count++; nEl.textContent = count; bar.style.width = (count / SIZE_N * 100) + '%'; hot(msg, 'good', 'check'); }
   else { sizeMissed.push(p); hot((i < 0 ? 'Skipped. ' : 'Not quite. ') + msg, 'bad', 'close'); }
   nextT = setTimeout(() => { sizePos++; if (sizePos >= sizePairs.length) finish(false); else showPair(); }, SIZE_PAUSE);
@@ -1108,7 +1154,7 @@ function bordMark(it) {
   it.el.classList.add('found'); pulse(it);
   if (it.ring) it.ring.classList.add('found');
   addLabel(it);
-  const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = it.name; listEl.prepend(chip);
+  addChip(it.name, false, true);
   showTip(it.name);
 }
 function bordNext() {
@@ -1128,8 +1174,10 @@ function checkBord(final) {
     return;
   }
   inp.value = '';
-  if (hit.found) { pulse(hit); showTip(hit.name + ' (already found)'); return; }
-  start(); bordMark(hit); bordPrompt(); hot(hit.name, 'good', 'check');
+  if (hit.found) { pulse(hit); showTip(hit.name + ' (already found)'); say(hit.name + ', already found.'); return; }
+  start(); bordMark(hit); bordPrompt();
+  const bl = bordLeft(t).length;
+  hot(hit.name, 'good', 'check', 0, { post: `. ${t.nbs.length - bl} of ${t.nbs.length}.${bl ? '' : ' Country complete.'}` });
   if (!bordLeft(t).length) {   // all of this country's neighbours: short pause, then the next country
     bordLocked = true; bordT = setTimeout(() => { bordLocked = false; bordNext(); }, BORD_PAUSE);
   }
@@ -1139,7 +1187,7 @@ function bordReveal(t) {   // the neighbours still missing, in red and labelled
   for (const it of left) {
     it.revealed = true; it.el.classList.add('miss'); pulse(it);
     if (it.ring) it.ring.classList.add('miss'); addLabel(it);
-    const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = it.name; listEl.append(chip);
+    addChip(it.name, true, false);
   }
   return left;
 }
@@ -1235,7 +1283,6 @@ function dailyOrder() {
 const DAILY_DATE = DAILY ? todayStr() : '', DAILY_KEY = 'courter:daily:' + DAILY_DATE, STREAK_KEY = 'courter:daily:streak';
 const DAILY_N = DAILY ? dayIndex(DAILY_DATE) - dayIndex('2026-12-01') + 1 : 0;
 const dailyTarget = DAILY ? byId[dailyOrder()[((dayIndex(DAILY_DATE) % items.length) + items.length) % items.length]] : null;
-let restoring = false, restoredMs = 0;
 function readJson(k) { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' ? v : null; } catch (e) { return null; } }
 function writeJson(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function readStreak() {
@@ -1295,7 +1342,8 @@ function renderGuesses() {
     const sw = document.createElement('i'); sw.className = 'sw';
     const nm = document.createElement('span'); nm.className = 'gn'; nm.textContent = g.it.name;
     const ds = document.createElement('span'); ds.className = 'gd'; ds.textContent = g.kind === 'win' ? 'Found it' : g.kind === 'lost' ? 'The answer' : kmText(g.d);
-    b.append(sw, nm, ds); listEl.append(b);
+    b.append(sw, nm, ds);
+    const li = document.createElement('div'); li.setAttribute('role', 'listitem'); li.append(b); listEl.append(li);
   }
 }
 let hadFocusHot = false;
@@ -1303,12 +1351,12 @@ listEl.addEventListener('pointerdown', e => { hadFocusHot = document.activeEleme
 listEl.addEventListener('mousedown', e => e.preventDefault());       // keep the text input (and the phone keyboard) focused
 listEl.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('.grow'); if (!HOT || !b) return;
-  const it = byId[b.dataset.id]; animateTo(viewOn(it)); pulse(it); showTip(hotTip(it));
+  const it = byId[b.dataset.id]; animateTo(viewOn(it)); pulse(it); showTip(hotTip(it)); say(hotTip(it));
   if (hadFocusHot && !inp.disabled) inp.focus();
   hadFocusHot = false;
 });
-function hotMsg(txt, band) {
-  hot(txt, '', 'thermometer'); const ic = hotEl.firstChild; if (ic && ic.style) ic.style.color = `var(--h${band})`;
+function hotMsg(txt, band, it) {
+  hot(txt, '', 'thermometer', 0, { pre: it.name + ': ' }); const ic = hotEl.firstChild; if (ic && ic.style) ic.style.color = `var(--h${band})`;
 }
 function paint(it, band) {
   for (const e of [it.el, it.ring]) if (e) { e.classList.remove('b0', 'b1', 'b2', 'b3', 'b4', 'b5'); e.classList.add('g', 'b' + band); }
@@ -1322,7 +1370,7 @@ function addGuess(it) {
   freshT = setTimeout(() => { freshN = 0; const f = listEl.querySelector('.new'); if (f) f.classList.remove('new'); }, 1200);
   renderGuesses(); hotBar();
   pulse(it); showTip(hotTip(it));
-  hotMsg(band === 0 ? `${BAND_WORD[0]} — borders it` : `${BAND_WORD[band]} — ${d.toLocaleString('en-US')} km away`, band);
+  hotMsg(band === 0 ? `${BAND_WORD[0]} — borders it` : `${BAND_WORD[band]} — ${d.toLocaleString('en-US')} km away`, band, it);
   if (DAILY) dailySave(false, false);
 }
 function winHot(it) {
@@ -1348,7 +1396,7 @@ function checkHot(final) {
     return;
   }
   inp.value = '';
-  if (hit.gd != null) { pulse(hit); showTip(hotTip(hit) + ' (already guessed)'); return; }
+  if (hit.gd != null) { pulse(hit); showTip(hotTip(hit) + ' (already guessed)'); say(hit.name + ', already guessed.'); return; }
   start();
   if (hit === hotTarget) winHot(hit); else addGuess(hit);
 }
@@ -1397,6 +1445,7 @@ function finishHot(gaveUp) {
   bestEl.textContent = saved.isNew ? 'New best!' : r.best > 0 ? `Best: ${r.best} ${r.best === 1 ? 'guess' : 'guesses'}${r.bestTime != null ? ' in ' + fmt(r.bestTime) : ''}` : '';
   }
   document.getElementById('res-miss').style.display = 'none';
+  say('Finished: ' + doneEl.textContent);
   shareBtn.textContent = 'Share';
   clearTimeout(resT); resT = setTimeout(openResults, REDUCED ? 0 : 700);
 }
