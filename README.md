@@ -8,7 +8,7 @@ Every quiz is a single web page with all its map data built in. There is no
 server and nothing is downloaded while you play, so it can be hosted for free as
 plain files.
 
-## What's included (34 quizzes)
+## What's included (52 quizzes)
 
 | Quiz | Pages | Answers |
 |---|---|---|
@@ -21,6 +21,7 @@ plain files.
 | Pick the flag | the world + the five regions (`world-flagpick.html`, `africa-flagpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Currencies (name the country) | the world + 4 regions (`world-currency.html`, ...; Oceania skipped). Only currencies used by one country on that map are asked | 60 / 11 / 18 / 11 / 22 |
 | Pick the currency | the world + the five regions (`world-currpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
+| Learn (name the outlined place) | the six world regions + US states (`world-learn.html`, `us-learn.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 / 50 |
 | Hot and cold | `world-hotcold.html` | find 1 mystery country out of 197 |
 
 `docs/index.html` is the home page, with a link to every quiz.
@@ -209,8 +210,6 @@ The build refuses to finish if two places would share an answer.
 
 ## What's left / ideas
 
-- Fill in `flag` and `currency` in the data files, and build flag and currency
-  quizzes on top (design notes in [`ROADMAP.md`](ROADMAP.md)).
 - Show a dot at each capital's real location in the capitals quizzes (needs
   capital coordinates added to the data files).
 - Best times saved on the phone, per-continent scores on the World quiz, a taller

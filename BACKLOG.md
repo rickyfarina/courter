@@ -31,8 +31,8 @@ The user can reorder or add items at any time.
 - [x] **Place it:** the app names a country or state and you tap it on the map; wrong taps show the correct one
 - [x] **Hot and cold:** guess a country by name; each guess colors it from icy blue to red by distance to the hidden target, and the guess list is sorted by distance
 - [x] **Flags:** add flag images (free, public-domain SVGs bundled locally, for example from the `flag-icons` npm package); a flag quiz (see the flag, type the country) and a reverse mode
-- [ ] **Currencies:** add currency data; a quiz to type the country for a currency, or the reverse
-- [ ] **Learn mode:** flash a highlighted country and ask for its name (the reverse of the main quiz)
+- [x] **Currencies:** add currency data; a quiz to type the country for a currency, or the reverse
+- [x] **Learn mode:** flash a highlighted country and ask for its name (the reverse of the main quiz)
 - [ ] **Daily challenge:** one seeded puzzle per day (same for everyone), with a streak counter saved in `localStorage`
 - [ ] **Borders:** name all the neighbors of a given country
 - [ ] **Size compare:** which of two countries is bigger, by area or population
@@ -64,3 +64,7 @@ The user can reorder or add items at any time.
 - Pick the flag: on short phones (iPhone SE) the header with four flag buttons is tall; a compact layout (flags in one row of four) could kick in below ~700 px of height.
 - Flags: a "tricky flags" practice set of look-alikes (Chad/Romania, Indonesia/Monaco, Ireland/Côte d'Ivoire, Netherlands/Luxembourg) shown side by side.
 - Name the flag: the small text box next to three buttons is tight on a 390 px phone; moving Skip/Give up/Reset to a second row would give the text box the full width.
+- Currencies: Oceania has no "name the country" page because only 4 of its currencies are used by just one country. A mixed Oceania + Asia page, or showing the currency code as an extra clue for shared units, could bring it back.
+- Pick the currency: show the currency symbol (for example ¥, ₹, €) on each choice button as a second clue; needs a symbol field in countries.js.
+- Learn: a "practice my misses" button on the results card that replays only the places you skipped.
+- Learn and Pick the flag/currency: the first question's map glide can start before the page settles on the World page, so the first target sits near the edge; re-frame once fonts have loaded.

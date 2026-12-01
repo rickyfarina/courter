@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-01 (sixth run)
+
+**What changed**
+- New game: **Learn**. One country is outlined on the map and the map moves to show it. Type its name, with no need to press Enter. It works for the World, each of the five regions, and the US states. Only the outlined place counts. **Skip** shows the answer in red and moves on. **Give up** ends the quiz. It has the usual timer, results card and best score.
+- New game: **Currencies**, in two versions. The home page has a new Currencies card with both.
+  - **Name the country:** a currency appears at the top, for example "Forint". Type the country that uses it. Only currencies used by just one country on that map are asked, so there is always exactly one right answer. The euro, the US dollar and the CFA franc are left out, and so is "Dollar" on the World page, since many countries use a dollar. That leaves 60 on the World page, 11 to 22 on the regional pages. Oceania has no page for this version, because only 4 of its currencies are unique there.
+  - **Pick the currency:** a country is named and outlined on the map. Pick its currency from four choices. The four are always different, and on the World page the wrong ones come from the same continent. After you pick, the full name appears, for example "Hungary: Hungarian forint". On a computer, keys 1 to 4 also pick.
+- Every country now has its currency stored with the site: the full name, a short name and the three-letter code. The judgement calls are written down in src/data/NOTES.md. For example, Bulgaria uses the euro from January 2026, and Zimbabwe uses the ZiG.
+- The automatic tests now play every new page to 100%. That makes 52 pages in all.
+
+**What to try**
+- Open Learn → Europe and name the outlined countries. Try typing a neighbour's name on purpose: nothing happens.
+- Open Currencies → Asia and see how many you know. Skip one to see its answer and the full currency name.
+- Open Pick the currency → World. The wrong choices come from the same continent, so it's harder than it looks.
+
+**Known issues**
+- On the World page of Learn and Pick the currency, the first outlined country can sit near the edge of the map until you answer the first question.
+- In Name the country, some answers are harder than others. "Pound" on the Europe page means the UK, but on the World page "Pound" isn't asked, because Egypt, Lebanon and others use pounds too.
+- Currency names follow the usual English names. A few have local spellings with accents (Złoty, Tālā), but you never have to type them.
+
 ## 2026-12-01 (fifth run)
 
 **What changed**
