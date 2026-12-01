@@ -199,7 +199,9 @@ function buildMap(key) {
 
 // ---------- home page ----------
 function buildIndex(pages) {
-  const link = p => `<a class="card" href="${p.file}"><b>${p.label}</b><span>${p.count}</span></a>`;
+  const noun = p => p.mode === 'capitals' ? 'capitals' : p.key === 'us' ? 'states' : 'countries';
+  const link = p => `<a class="rb${p.key === 'world' ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}">` +
+    `<span class="rl">${p.label}</span><span class="rs">${p.count} ${noun(p)}</span></a>`;
   const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states' })[p.mode] : REGIONS[p.key].title;
   const order = ['world', ...COUNTRY_REGIONS];
   const group = (mode, keys) => keys.map(k => pages.find(p => p.key === k && p.mode === mode)).filter(Boolean).map(p => link({ ...p, label: label(p) })).join('\n      ');

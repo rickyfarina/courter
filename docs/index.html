@@ -16,71 +16,121 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="courter.css">
 <style>
-  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
-  .titlerow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-1); }
-  h1 { font-size: var(--fs-xl); margin: 0; font-weight: 700; letter-spacing: -.02em; }
-  .sub { color: var(--muted); margin: 0 0 22px; font-size: var(--fs-md); }
-  h2 { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 24px 0 8px; font-weight: 600; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-2); }
-  .card { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 52px;
-    padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
-    color: var(--ink); text-decoration: none; font-size: var(--fs-md);
+  .wrap { max-width: 760px; margin: 0 auto; padding: var(--sp-4) 16px 48px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+  .brand { display: flex; align-items: center; gap: var(--sp-3); }
+  .logo { width: 36px; height: 36px; color: var(--accent); flex: none; }
+  h1 { font-size: var(--fs-xl); margin: 0; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+  .tag { color: var(--muted); margin: var(--sp-3) 0 0; font-size: var(--fs-md); line-height: 1.4; }
+  .chip { display: none; align-items: center; gap: 6px; margin-top: var(--sp-3); padding: 6px 12px 6px 10px;
+    border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--card); color: var(--ink);
+    font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  .chip.on { display: inline-flex; }
+  .chip svg { width: 16px; height: 16px; color: var(--found); flex: none; }
+  .games { display: grid; gap: var(--sp-4); margin-top: var(--sp-5); }
+  .game { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); }
+  .ghead { display: flex; align-items: flex-start; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+  .gicon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: var(--r-md);
+    color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .gicon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  h2 { font-size: var(--fs-lg); margin: 0; font-weight: 600; line-height: 1.2; padding-top: 2px; }
+  .gdesc { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+  .btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+  .rb { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 52px; min-width: 0;
+    padding: 8px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md);
+    color: var(--ink); text-decoration: none;
     transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease), transform var(--dur-fast) var(--ease); }
-  .card:active { transform: scale(.98); }
-  .card b { font-weight: 600; }
-  .card span { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-  .card:hover { border-color: var(--accent); }
-  .note { color: var(--muted); font-size: var(--fs-sm); margin: -2px 0 10px; }
-  footer { margin-top: 32px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
+  .rb:hover { border-color: var(--accent); }
+  .rb:active { transform: scale(.97); }
+  .rb.wide { grid-column: span 2; background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .rb.wide:hover { filter: brightness(1.08); }
+  .rb.wide .rs { color: inherit; opacity: .8; }
+  .rl { font-weight: 600; font-size: var(--fs-md); line-height: 1.2; overflow-wrap: anywhere; }
+  .rs { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  .rs svg { width: 14px; height: 14px; flex: none; }
+  .rb.done:not(.wide) .rs { color: var(--found); }
+  .rb.done:not(.wide) { border-color: color-mix(in srgb, var(--found) 45%, var(--line)); }
+  .rb.done.wide .rs svg { color: inherit; }
+  footer { margin-top: var(--sp-5); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="titlerow">
-    <h1>Courter</h1>
-    <button id="theme" class="theme-btn" type="button" aria-label="Switch to light theme"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
-  </div>
-  <p class="sub">Map quizzes. Type a name and it lights up on the map.</p>
+  <header>
+    <div class="top">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 33s11-9.2 11-18A11 11 0 0 0 7 15c0 8.8 11 18 11 18z"/>
+          <circle cx="18" cy="15" r="4" fill="currentColor" stroke="none"/>
+        </svg>
+        <h1>Courter</h1>
+      </div>
+      <button id="theme" class="theme-btn" type="button" aria-label="Switch to light theme"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    </div>
+    <p class="tag">Map quizzes. Type a name and it lights up on the map.</p>
+    <div class="chip" id="summary" role="status"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2.2 2.2L11 6.2"/></svg><span></span></div>
+  </header>
 
-  <h2>Countries</h2>
-  <div class="grid">
-      <a class="card" href="world.html"><b>World</b><span>197</span></a>
-      <a class="card" href="western.html"><b>Western Hemisphere</b><span>35</span></a>
-      <a class="card" href="africa.html"><b>Africa</b><span>54</span></a>
-      <a class="card" href="europe.html"><b>Europe</b><span>45</span></a>
-      <a class="card" href="asia.html"><b>Asia</b><span>49</span></a>
-      <a class="card" href="oceania.html"><b>Oceania</b><span>14</span></a>
-  </div>
+  <main class="games">
+    <section class="game" aria-labelledby="g1">
+      <div class="ghead">
+        <div class="gicon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/></svg></div>
+        <div><h2 id="g1">Countries</h2><p class="gdesc">Type each country and watch it light up.</p></div>
+      </div>
+      <div class="btns">
+      <a class="rb wide" href="world.html" data-slug="world" data-total="197"><span class="rl">World</span><span class="rs">197 countries</span></a>
+      <a class="rb" href="western.html" data-slug="western" data-total="35"><span class="rl">Western Hemisphere</span><span class="rs">35 countries</span></a>
+      <a class="rb" href="africa.html" data-slug="africa" data-total="54"><span class="rl">Africa</span><span class="rs">54 countries</span></a>
+      <a class="rb" href="europe.html" data-slug="europe" data-total="45"><span class="rl">Europe</span><span class="rs">45 countries</span></a>
+      <a class="rb" href="asia.html" data-slug="asia" data-total="49"><span class="rl">Asia</span><span class="rs">49 countries</span></a>
+      <a class="rb" href="oceania.html" data-slug="oceania" data-total="14"><span class="rl">Oceania</span><span class="rs">14 countries</span></a>
+      </div>
+    </section>
 
-  <h2>World capitals</h2>
-  <div class="grid">
-      <a class="card" href="world-capitals.html"><b>World</b><span>197</span></a>
-      <a class="card" href="western-capitals.html"><b>Western Hemisphere</b><span>35</span></a>
-      <a class="card" href="africa-capitals.html"><b>Africa</b><span>54</span></a>
-      <a class="card" href="europe-capitals.html"><b>Europe</b><span>45</span></a>
-      <a class="card" href="asia-capitals.html"><b>Asia</b><span>49</span></a>
-      <a class="card" href="oceania-capitals.html"><b>Oceania</b><span>14</span></a>
-  </div>
+    <section class="game" aria-labelledby="g2">
+      <div class="ghead">
+        <div class="gicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3 1.1-6.5L2.6 9.3l6.5-.9z"/></svg></div>
+        <div><h2 id="g2">World capitals</h2><p class="gdesc">Name the capital and its country lights up.</p></div>
+      </div>
+      <div class="btns">
+      <a class="rb wide" href="world-capitals.html" data-slug="world-capitals" data-total="197"><span class="rl">World</span><span class="rs">197 capitals</span></a>
+      <a class="rb" href="western-capitals.html" data-slug="western-capitals" data-total="35"><span class="rl">Western Hemisphere</span><span class="rs">35 capitals</span></a>
+      <a class="rb" href="africa-capitals.html" data-slug="africa-capitals" data-total="54"><span class="rl">Africa</span><span class="rs">54 capitals</span></a>
+      <a class="rb" href="europe-capitals.html" data-slug="europe-capitals" data-total="45"><span class="rl">Europe</span><span class="rs">45 capitals</span></a>
+      <a class="rb" href="asia-capitals.html" data-slug="asia-capitals" data-total="49"><span class="rl">Asia</span><span class="rs">49 capitals</span></a>
+      <a class="rb" href="oceania-capitals.html" data-slug="oceania-capitals" data-total="14"><span class="rl">Oceania</span><span class="rs">14 capitals</span></a>
+      </div>
+    </section>
 
-  <h2>United States</h2>
-  <div class="grid">
-      <a class="card" href="us-states.html"><b>States</b><span>50</span></a>
-      <a class="card" href="us-capitals.html"><b>State capitals</b><span>50</span></a>
-  </div>
+    <section class="game" aria-labelledby="g3">
+      <div class="ghead">
+        <div class="gicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3"/><path d="M5 4h13l-2.5 4.5L18 13H5"/></svg></div>
+        <div><h2 id="g3">United States</h2><p class="gdesc">Learn all 50 states and their capitals.</p></div>
+      </div>
+      <div class="btns">
+      <a class="rb" href="us-states.html" data-slug="us-states" data-total="50"><span class="rl">States</span><span class="rs">50 states</span></a>
+      <a class="rb" href="us-capitals.html" data-slug="us-capitals" data-total="50"><span class="rl">State capitals</span><span class="rs">50 capitals</span></a>
+      </div>
+    </section>
 
-  <h2>Place it on the map</h2>
-  <p class="note">The quiz names a place and you tap it. Wrong taps get a hot-or-cold hint.</p>
-  <div class="grid">
-      <a class="card" href="world-place.html"><b>World</b><span>197</span></a>
-      <a class="card" href="western-place.html"><b>Western Hemisphere</b><span>35</span></a>
-      <a class="card" href="africa-place.html"><b>Africa</b><span>54</span></a>
-      <a class="card" href="europe-place.html"><b>Europe</b><span>45</span></a>
-      <a class="card" href="asia-place.html"><b>Asia</b><span>49</span></a>
-      <a class="card" href="oceania-place.html"><b>Oceania</b><span>14</span></a>
-      <a class="card" href="us-place.html"><b>US states</b><span>50</span></a>
-  </div>
+    <section class="game" aria-labelledby="g4">
+      <div class="ghead">
+        <div class="gicon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg></div>
+        <div><h2 id="g4">Place it</h2><p class="gdesc">We name a place, you tap it. Wrong taps get a hot-or-cold hint.</p></div>
+      </div>
+      <div class="btns">
+      <a class="rb wide" href="world-place.html" data-slug="world-place" data-total="197"><span class="rl">World</span><span class="rs">197 countries</span></a>
+      <a class="rb" href="western-place.html" data-slug="western-place" data-total="35"><span class="rl">Western Hemisphere</span><span class="rs">35 countries</span></a>
+      <a class="rb" href="africa-place.html" data-slug="africa-place" data-total="54"><span class="rl">Africa</span><span class="rs">54 countries</span></a>
+      <a class="rb" href="europe-place.html" data-slug="europe-place" data-total="45"><span class="rl">Europe</span><span class="rs">45 countries</span></a>
+      <a class="rb" href="asia-place.html" data-slug="asia-place" data-total="49"><span class="rl">Asia</span><span class="rs">49 countries</span></a>
+      <a class="rb" href="oceania-place.html" data-slug="oceania-place" data-total="14"><span class="rl">Oceania</span><span class="rs">14 countries</span></a>
+      <a class="rb" href="us-place.html" data-slug="us-place" data-total="50"><span class="rl">US states</span><span class="rs">50 states</span></a>
+      </div>
+    </section>
+  </main>
 
-  <footer>Numbers show how many answers each quiz has. Everything runs in your browser; nothing is sent anywhere.</footer>
+  <footer>Everything runs in your browser and nothing is sent anywhere. Best scores are saved only on this device.</footer>
 </div>
 <script>(function () {
   var btn = document.getElementById('theme');
@@ -99,5 +149,29 @@
   });
   sync();
 })();</script>
+<script>
+(function () {
+  var CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
+  var links = document.querySelectorAll('a[data-slug]'), done = 0;
+  for (var i = 0; i < links.length; i++) {
+    var a = links[i], rec = null;
+    try { rec = JSON.parse(localStorage.getItem('courter:best:' + a.getAttribute('data-slug'))); } catch (e) { rec = null; }
+    if (!rec || typeof rec !== 'object') continue;
+    var sub = a.querySelector('.rs'), best = Number(rec.best), total = Number(rec.total) || Number(a.getAttribute('data-total'));
+    if (rec.bestTime != null && isFinite(Number(rec.bestTime))) {
+      var t = Math.round(Number(rec.bestTime)), s = t % 60;
+      sub.innerHTML = CHECK + '<span>Best ' + Math.floor(t / 60) + ':' + (s < 10 ? '0' : '') + s + '</span>';
+      a.classList.add('done'); done++;
+    } else if (best > 0) {
+      sub.textContent = 'Best ' + best + '/' + total;
+    }
+  }
+  if (done) {
+    var chip = document.getElementById('summary');
+    chip.querySelector('span').textContent = done + ' of ' + links.length + ' quizzes completed';
+    chip.classList.add('on');
+  }
+})();
+</script>
 </body>
 </html>
