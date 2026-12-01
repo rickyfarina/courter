@@ -20,8 +20,8 @@ The user can reorder or add items at any time.
 ## Design pass
 - [x] Design tokens (colors, spacing, radius, font sizes) in one CSS file shared by every page
 - [x] Dark and light themes with a toggle; respect the system setting
-- [ ] Redesigned home page with game cards and best scores
-- [ ] Results screen after finishing or giving up: time, score, missed list, share button (copy text to clipboard)
+- [x] Redesigned home page with game cards and best scores
+- [x] Results screen after finishing or giving up: time, score, missed list, share button (copy text to clipboard)
 - [ ] Taller default map on portrait phones; auto-zoom to a continent on the world quiz
 - [ ] Stroke-width scaling on every page (the world page already does it)
 - [ ] Polished found animation (pulse plus a color fill) and a satisfying completion animation
@@ -38,7 +38,7 @@ The user can reorder or add items at any time.
 - [ ] **Size compare:** which of two countries is bigger, by area or population
 
 ## Quality
-- [ ] Best times and scores per quiz in `localStorage` (wrapped in try/catch)
+- [x] Best times and scores per quiz in `localStorage` (wrapped in try/catch)
 - [ ] Accessibility: keyboard play, visible focus, ARIA live announcements for found answers, color contrast checked
 - [ ] Installable as a home-screen app (PWA manifest plus an offline service worker)
 - [ ] Playwright regression tests cover every page and mode
@@ -49,3 +49,7 @@ The user can reorder or add items at any time.
 - Zoom buttons on the map are 36 px; bump them to 44 px touch targets (and swap the text glyphs for the SVG icon set).
 - Tapping the theme button mid-quiz closes the phone keyboard; consider re-focusing the input afterwards on typing pages.
 - Self-host the Outfit font file in docs/ so the app looks identical offline (removes the only network request).
+- Light theme: the green "found" colour on the light background is about 3.3:1 contrast; darken `--found` slightly for small text.
+- Results card: on 100% runs, add a short confetti-free celebration (pulse the score tile) and show the previous best time beside the new one.
+- Home page: a "Continue" row showing the quiz you played most recently (the saved `last` date makes this easy).
+- Share text could include a simple row of squares per region on the world quiz (found vs missed), made from plain characters.
