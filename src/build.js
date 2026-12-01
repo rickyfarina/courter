@@ -102,6 +102,49 @@ function usGeometry(R, ids) {
   return finishGeometry(kept, new Set(ids), proj, W, H);
 }
 
+// Where to put a place's name: the point inside its biggest piece of land that is farthest from
+// any border (the "pole of inaccessibility"). The plain centre of a shape can fall outside it:
+// the United States' centre lands in Canada because of Alaska, Chile's lands in Argentina.
+// Works on the projected path string ("M x,y L x,y ... Z"), so clipped edges count as borders too.
+function labelPoint(d) {
+  const rings = d.split('M').filter(Boolean).map(r => r.replace(/Z/g, '').split('L').map(p => p.split(',').map(Number)));
+  const area = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]); return Math.abs(a / 2); };
+  const main = rings.reduce((a, b) => area(b) > area(a) ? b : a);
+  const inside = (x, y) => { // even-odd over every ring, so holes (Lesotho inside South Africa) count as outside
+    let c = false;
+    for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, yi] = r[i], [xj, yj] = r[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  const edgeDist = (x, y) => {
+    let m = Infinity;
+    for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [ax, ay] = r[j], [bx, by] = r[i], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0;
+      m = Math.min(m, (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2);
+    }
+    return Math.sqrt(m);
+  };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of main) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  // Coarse grid over the main piece, then zoom in around the best point a few times.
+  let best = null, bestD = -1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = (x1 - x0) / 2, hh = (y1 - y0) / 2;
+  for (let round = 0; round < 5; round++) {
+    const N = round ? 8 : 24;
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      const x = cx - hw + 2 * hw * i / N, y = cy - hh + 2 * hh * j / N;
+      if (!inside(x, y)) continue;
+      const dd = edgeDist(x, y);
+      if (dd > bestD) { bestD = dd; best = [x, y]; }
+    }
+    if (!best) break;
+    [cx, cy] = best; hw /= N / 2.5; hh /= N / 2.5;
+  }
+  return best && [+best[0].toFixed(1), +best[1].toFixed(1)];
+}
+
 // Turn kept polygons into one SVG path per quiz place plus one gray "context" path for everything else.
 function finishGeometry(kept, quizIds, proj, W, H) {
   const pathGen = d3.geoPath(proj).digits(1);
@@ -117,6 +160,7 @@ function finishGeometry(kept, quizIds, proj, W, H) {
       // Real-world centre, used by the "place it" mode to say how far off a wrong tap was.
       const g = d3.geoCentroid(k.geom);
       s.lon = +g[0].toFixed(2); s.lat = +g[1].toFixed(2);
+      [s.lx, s.ly] = labelPoint(d) || [s.cx, s.cy];
       shapes[k.id] = s;
     }
   }
