@@ -341,6 +341,7 @@ function buildPage(key, geo, entries, mode, dist) {
   if (mode === 'hotcold' || mode === 'daily') data.dist = dist;
   const html = withTheme(TEMPLATE)
     .replace('__TITLE__', () => meta.title)
+    .replace('__DESCRIPTION__', () => `${meta.title}: a free geography quiz from Courter. Plays on your phone, works offline, no sign-up.`)
     .replace('__NORM__', () => norm.toString())
     .replace('__DATA__', () => JSON.stringify(data));
   fs.writeFileSync(path.join(OUT, meta.file), html);
@@ -461,6 +462,7 @@ fs.mkdirSync(OUT, { recursive: true });
 copyFlags();
 fs.copyFileSync(path.join(__dirname, 'styles', 'courter.css'), path.join(OUT, 'courter.css'));
 copyAppAssets();
+fs.writeFileSync(path.join(OUT, 'robots.txt'), 'User-agent: *\nAllow: /\n');
 fs.writeFileSync(path.join(OUT, '.nojekyll'), ''); // tells GitHub Pages to serve files as-is
 const only = process.argv[2];
 const keys = only ? [only] : ['world', ...COUNTRY_REGIONS, 'us'];

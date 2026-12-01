@@ -163,6 +163,22 @@ each must-not-match name. You can test only some pages by naming part of the fil
 npm test -- world us-states
 ```
 
+## Check the Lighthouse score
+
+```bash
+npm run build
+npm run lighthouse                      # home, Europe, World, World flag pick, Daily
+npm run lighthouse -- --runs 5 us-states.html
+```
+
+It serves `docs/` on localhost (gzip on, like GitHub Pages), runs Lighthouse with its
+default mobile settings, and prints the median score per page for performance,
+accessibility, best practices and SEO, plus the failing audits for any score under
+90. It exits with code 1 if any score is under 90 (`--threshold N` changes that).
+`--runs N` sets how many runs are medianed (default 3). A short JSON summary goes to
+your temp folder (`courter-lighthouse.json`), not into the repo. It needs a Chrome or
+Chromium: it uses Playwright's, or the one named in `CHROME_PATH`.
+
 ## Put it online
 
 `npm run build` writes the site into `docs/`, and the built pages are committed to
