@@ -201,6 +201,7 @@ const MODES = {
   capitals: { answer: e => e.capital, aliases: e => e.capitalAliases }, // type the capital
   place: { answer: e => e.name, aliases: () => [] },              // the page names a place; tap it on the map
   hotcold: { answer: e => e.name, aliases: e => e.aliases },      // world only: guess countries by name, each is coloured by distance to a hidden one
+  flags: { answer: e => e.name, aliases: e => e.aliases },        // countries only: the page shows a flag, you type its country
 };
 
 function pageMeta(key, mode) {
@@ -228,6 +229,13 @@ function pageMeta(key, mode) {
     placeholder: '', noun: isUS ? 'states' : 'countries',
     hint: `Tap the ${thing} named at the top. A wrong tap tells you how far off you were and which way to go, plus warmer or colder than your last tap. After 3 wrong taps the answer is shown in red. Drag to pan; pinch or use + / \u2212 to zoom (double-tap zoom is off here, because every tap is a guess). ${R.note || ''}`.trim(),
   };
+  if (mode === 'flags') return {
+    file: `${key}-flags.html`,
+    title: `Flags of ${key === 'world' ? 'the World' : R.title}`,
+    heading: `${R.title} \u2014 Flags`,
+    placeholder: 'Type the country\u2026', noun: 'flags',
+    hint: `A flag is shown at the top. Type the name of its country and the country lights up on the map. No need to press Enter. Skip shows the answer in red and moves on, and counts as missed; Give up ends the quiz. Only the country shown counts. ${zoom} Full names are required (St. is fine for Saint). ${R.note || ''}`.trim(),
+  };
   if (mode === 'hotcold') return {
     file: 'world-hotcold.html',
     title: 'Hot and Cold Country Game',
@@ -243,7 +251,7 @@ function buildPage(key, geo, entries, mode, dist) {
   const missing = entries.filter(e => !geo.shapes[e.id]).map(e => e.name);
   if (missing.length) throw new Error(`${key}: no map shape for ${missing.join(', ')}`);
 
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: mode === 'names' || mode === 'hotcold' ? '' : e.name, ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: mode === 'names' || mode === 'hotcold' || mode === 'flags' ? '' : e.name, ...(mode === 'flags' ? { flag: e.flag } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
   const seen = {};
@@ -274,7 +282,7 @@ function buildMap(key) {
   if (new Set(ids).size !== ids.length) throw new Error(`${key}: duplicate ids`);
   const geo = key === 'us' ? usGeometry(R, ids) : countryGeometry(R, ids);
   let dist = null;
-  return Object.keys(MODES).filter(m => m !== 'hotcold' || key === 'world').map(mode => {
+  return Object.keys(MODES).filter(m => (m !== 'hotcold' || key === 'world') && (m !== 'flags' || key !== 'us')).map(mode => {
     if (mode === 'hotcold' && !dist) {
       const t0 = Date.now(); dist = borderDistances(geo.geoms, ids);
       console.log(`border distances: ${ids.length} countries, ${dist.refined} refined pairs, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -286,7 +294,7 @@ function buildMap(key) {
 
 // ---------- home page ----------
 function buildIndex(pages) {
-  const noun = p => p.mode === 'capitals' ? 'capitals' : p.key === 'us' ? 'states' : 'countries';
+  const noun = p => p.mode === 'capitals' || p.mode === 'flags' ? p.mode :  p.key === 'us' ? 'states' : 'countries';
   const link = p => `<a class="rb${p.key === 'world' ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}"${p.mode === 'hotcold' ? ' data-lower="1"' : ''}>` +
     `<span class="rl">${p.label}</span><span class="rs">${p.count} ${noun(p)}</span></a>`;
   const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states' })[p.mode] : REGIONS[p.key].title;
@@ -297,13 +305,32 @@ function buildIndex(pages) {
     .replace('__CAPITALS__', () => group('capitals', order))
     .replace('__US__', () => group('names', ['us']) + '\n      ' + group('capitals', ['us']))
     .replace('__PLACE__', () => group('place', [...order, 'us']))
-    .replace('__HOTCOLD__', () => group('hotcold', ['world']));
+    .replace('__HOTCOLD__', () => group('hotcold', ['world']))
+    .replace('__FLAGS__', () => group('flags', order));
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');
 }
 
+// ---------- flag images ----------
+// Every country's iso2 must have a file in flag-icons (MIT, node_modules/flag-icons); exactly those files, plus the
+// licence, are copied to docs/flags/<iso2>.svg so the site works offline without any other flag files.
+function copyFlags() {
+  const src = path.join(__dirname, '..', 'node_modules', 'flag-icons'), dir = path.join(src, 'flags', '4x3');
+  if (!fs.existsSync(dir)) throw new Error('flag-icons is not installed (expected ' + dir + '); run "npm install"');
+  const bad = COUNTRIES.filter(c => !c.iso2 || c.flag !== `flags/${c.iso2}.svg` || !fs.existsSync(path.join(dir, c.iso2 + '.svg')));
+  if (bad.length) throw new Error('no flag file in flag-icons for: ' + bad.map(c => `${c.name} (${c.iso2})`).join(', '));
+  const codes = COUNTRIES.map(c => c.iso2);
+  if (new Set(codes).size !== codes.length) throw new Error('two countries share an iso2 code');
+  const out = path.join(OUT, 'flags');
+  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+  for (const c of codes) fs.copyFileSync(path.join(dir, c + '.svg'), path.join(out, c + '.svg'));
+  fs.copyFileSync(path.join(src, 'LICENSE'), path.join(out, 'LICENSE'));
+  console.log(`flags/: ${codes.length} flags + LICENSE`);
+}
+
 // ---------- run ----------
 fs.mkdirSync(OUT, { recursive: true });
+copyFlags();
 fs.copyFileSync(path.join(__dirname, 'styles', 'courter.css'), path.join(OUT, 'courter.css'));
 fs.writeFileSync(path.join(OUT, '.nojekyll'), ''); // tells GitHub Pages to serve files as-is
 const only = process.argv[2];

@@ -10,6 +10,8 @@
 //      even after waiting and pressing Enter;
 //   4. on a few pages, checks the ~900 ms wait for names that are the start of a longer name (Niger / Nigeria).
 // The "place it" pages get their own check: tapping each target in turn must reach 100%.
+// The "flags" pages (*-flags.html) are played through by typing each shown flag's country, plus checks for wrong
+// countries, the Niger / Nigeria wait, Skip, Give up, Reset and that every flag image loads (see testFlagsPage).
 // The "hot and cold" page (world-hotcold.html) gets its own check too: every other country is typed as a guess
 // (counted, sorted by distance, band colour), then the hidden country wins; Reset and Give up are checked after.
 const fs = require('fs');
@@ -346,6 +348,126 @@ async function testHotColdPage(page, file, fails) {
   return `${guesses + 1} guesses typed, ${negatives.length} must-not-match`;
 }
 
+// Flags: the page shows one flag at a time; typing its country's full name counts, nothing else does.
+async function testFlagsPage(page, file, fails) {
+  const data = await page.evaluate(() => DATA);
+  const total = data.quiz.length, inp = page.locator('#inp'), dlg = page.locator('[role=dialog]');
+  const nameOf = id => data.quiz.find(q => q.id === id).name;
+  const score = async () => Number(await page.locator('#n').textContent());
+  const cur = () => page.evaluate(() => current() && current().id);
+  const st = id => page.evaluate(id => ({ found: byId[id].found, revealed: byId[id].revealed, cls: byId[id].el.getAttribute('class') }), id);
+  const status = async () => ((await page.locator('#hot').textContent()) || '').trim();
+  const clear = () => page.evaluate(() => { inp.value = ''; clearTimeout(pend); });
+  const force = async id => { await clear(); await page.evaluate(id => forceTarget(id), id); };
+  const type = async t => { await inp.click(); await page.keyboard.type(t); };
+  const byName = n => data.quiz.find(q => q.name === n);
+
+  // the prompt is an image that does not give the answer away
+  const img = await page.evaluate(() => { const i = document.querySelector('#ask img'); if (!i) return null; const r = i.getBoundingClientRect(); return { alt: i.alt, src: i.getAttribute('src'), h: r.height, w: r.width }; });
+  if (!img) { fails.push(`${file}: no flag <img> in the prompt`); return 'no image'; }
+  if (img.alt !== 'Flag to identify') fails.push(`${file}: flag alt is "${img.alt}", must not reveal the answer`);
+  const first = await cur();
+  if (img.src !== data.quiz.find(q => q.id === first).flag) fails.push(`${file}: shown flag ${img.src} is not the current target's`);
+  if (Math.abs(img.w / img.h - 4 / 3) > .05 || img.h < 60) fails.push(`${file}: flag image is ${img.w}x${img.h}`);
+  if ((await page.locator('#ask').innerText()).trim()) fails.push(`${file}: prompt area shows text next to the flag`);
+  if (!(await page.evaluate(() => document.querySelector('#hot').getAttribute('aria-live') === 'polite'))) fails.push(`${file}: #hot is not aria-live polite`);
+  for (const id of ['give', 'quit', 'reset', 'inp']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) fails.push(`${file}: #${id} is under 44px tall`); }
+
+  // (a) a different country's full name does not count: no score, shake + "Not that one" on Enter
+  const t1 = first, other = data.quiz.find(q => q.id !== t1 && !data.quiz.some(o => o !== q && [o.name, ...o.aliases].some(n => n.toLowerCase().startsWith(q.name.toLowerCase()))));
+  await type(other.name); await page.waitForTimeout(1050);
+  if (await score() || (await st(other.id)).found || (await st(t1)).found) fails.push(`${file}: "${other.name}" counted while ${nameOf(t1)} was the target`);
+  await page.keyboard.press('Enter');
+  if (!(await page.evaluate(() => inp.classList.contains('bad')))) fails.push(`${file}: wrong country on Enter did not shake the input`);
+  if (await status() !== 'Not that one') fails.push(`${file}: wrong country status "${await status()}", expected "Not that one"`);
+  if (await score() || (await cur()) !== t1) fails.push(`${file}: wrong country on Enter changed the score or moved on`);
+  await clear();
+
+  // (b) Niger / Nigeria (africa): the short name waits 900 ms; Enter does not; the other way round never matches
+  if (file === 'africa-flags.html') {
+    const niger = byName('Niger'), nigeria = byName('Nigeria'), guinea = byName('Guinea');
+    await force(niger.id); await type('Niger'); await page.waitForTimeout(300);
+    if ((await st(niger.id)).found) fails.push(`${file}: Niger counted at once; it is a prefix of Nigeria and should wait`);
+    await page.waitForTimeout(900);
+    if (!(await st(niger.id)).found) fails.push(`${file}: Niger not counted after the ~900 ms wait`);
+    await page.evaluate(() => reset()); await force(niger.id);
+    await type('Niger'); await page.keyboard.press('Enter');
+    if (!(await st(niger.id)).found) fails.push(`${file}: Enter did not accept Niger immediately`);
+    await page.evaluate(() => reset()); await force(nigeria.id);
+    await type('Niger'); await page.waitForTimeout(1200); await page.keyboard.press('Enter');
+    if ((await st(niger.id)).found || (await st(nigeria.id)).found || await score()) fails.push(`${file}: typing "Niger" for the Nigeria flag counted`);
+    await clear(); await type('Nigeria'); await page.waitForTimeout(150);
+    if (!(await st(nigeria.id)).found) fails.push(`${file}: Nigeria was not accepted straight away`);
+    await page.evaluate(() => reset());
+    await force(guinea.id); await type('Guinea'); await page.waitForTimeout(300);
+    if ((await st(guinea.id)).found) fails.push(`${file}: Guinea counted at once; it is a prefix of Guinea-Bissau`);
+    await page.waitForTimeout(900);
+    if (!(await st(guinea.id)).found) fails.push(`${file}: Guinea not counted after the wait`);
+  }
+  await page.evaluate(() => reset());
+
+  // (c) Skip: a miss, red on the map, status names the country, next flag, focus stays on the input
+  const t2 = await cur(), n2 = nameOf(t2);
+  await inp.click(); await page.click('#give');
+  const sk = await st(t2);
+  if (!sk.revealed || !/\bmiss\b/.test(sk.cls) || sk.found) fails.push(`${file}: Skip did not mark ${n2} as missed (${sk.cls})`);
+  if (await score()) fails.push(`${file}: Skip scored`);
+  if (await status() !== `That was ${n2}`) fails.push(`${file}: Skip status "${await status()}"`);
+  if ((await cur()) === t2) fails.push(`${file}: Skip did not show the next flag`);
+  if (!(await page.evaluate(() => document.activeElement.id === 'inp'))) fails.push(`${file}: Skip took focus off the input`);
+  // a correct answer: green, status with icon, score, focus kept, map glides there, next flag
+  const t3 = await cur();
+  await type(nameOf(t3)); await page.waitForFunction(() => Number(document.getElementById('n').textContent) === 1, null, { timeout: 1800 }).catch(() => {});
+  const ok = await st(t3);
+  if (!ok.found || !/\bfound\b/.test(ok.cls)) fails.push(`${file}: ${nameOf(t3)} did not turn green`);
+  if (!(await status()).includes(nameOf(t3)) || !(await page.evaluate(() => document.querySelector('#hot svg')))) fails.push(`${file}: correct-answer status "${await status()}" lacks the name or icon`);
+  if (await page.evaluate(() => inp.value) !== '') fails.push(`${file}: input not cleared after a correct answer`);
+  if (!(await page.evaluate(() => document.activeElement.id === 'inp'))) fails.push(`${file}: correct answer took focus off the input`);
+  await page.waitForTimeout(400);
+  const inView = await page.evaluate(id => { const it = byId[id]; return it.cx > view.x && it.cx < view.x + view.w && it.cy > view.y && it.cy < view.y + view.h; }, t3);
+  if (!inView) fails.push(`${file}: map did not glide to ${nameOf(t3)}`);
+  if ((await cur()) === t3) fails.push(`${file}: next flag did not appear`);
+
+  // Give up ends it: everything left is red, results card opens with a missed list
+  await page.click('#quit');
+  const left = await page.evaluate(() => items.filter(i => !i.found && !i.revealed).length);
+  const missed = await page.evaluate(() => items.filter(i => i.revealed).length);
+  if (left || missed !== total - 1) fails.push(`${file}: Give up left ${left} unmarked, ${missed} missed (expected ${total - 1})`);
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (!(await dlg.isVisible()) || (await page.locator('#res-miss-list li').count()) !== total - 1) fails.push(`${file}: Give up results card or missed list wrong`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => reset());
+  if (await score() || await page.locator('#list .chip').count() || await page.evaluate(() => items.some(i => i.found || i.revealed))) fails.push(`${file}: Reset did not clear the board`);
+
+  // (d) world: every flag file loads (and no two countries share one)
+  if (file === 'world-flags.html') {
+    const bad = await page.evaluate(() => Promise.all(DATA.quiz.map(q => new Promise(res => { const i = new Image(); i.onload = () => res(i.naturalWidth > 0 ? null : q.name); i.onerror = () => res(q.name); i.src = q.flag; }))));
+    const broken = bad.filter(Boolean);
+    if (broken.length) fails.push(`${file}: flag images failed to load for ${broken.join(', ')}`);
+    if (new Set(data.quiz.map(q => q.flag)).size !== total) fails.push(`${file}: two countries share a flag file`);
+  }
+
+  // full run: every flag, typed letter by letter, to 100% and the results card
+  let typed = 0;
+  for (let i = 0; i < total; i++) {
+    const id = await cur();
+    if (!id) { fails.push(`${file}: ran out of flags after ${i}`); break; }
+    const before = await score();
+    await type(nameOf(id));
+    try { await page.waitForFunction(b => Number(document.getElementById('n').textContent) > b, before, { timeout: 1800 }); } catch { /* reported below */ }
+    await clear(); typed++;
+    if (!(await st(id)).found) { fails.push(`${file}: "${nameOf(id)}" did not light up when typed for its flag`); break; }
+  }
+  const fin = await score(), done = (await page.locator('#done').textContent()) || '';
+  if (fin !== total || !done.startsWith(`All ${total} found`)) fails.push(`${file}: final score ${fin}/${total}, "${done}"`);
+  await dlg.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+  const txt = (await dlg.textContent()) || '';
+  if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
+  const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
+  if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  return `${typed} flags typed to ${fin}/${total}`;
+}
+
 (async () => {
   const filters = process.argv.slice(2);
   if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
@@ -398,13 +520,14 @@ async function testHotColdPage(page, file, fails) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { const loc = m.location().url || ''; if (m.type() === 'error' && !FONT_HOST.test(loc) && !(/Failed to load resource/.test(m.text()) && !loc.startsWith('file:'))) errors.push('console: ' + m.text()); });
     page.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:') && !FONT_HOST.test(r.url())) errors.push('network request to ' + r.url()); });
     await page.goto('file://' + path.join(DOCS, file));
     const t0 = Date.now(), mine = [];
     let summary;
     try {
       const mode = await page.evaluate(() => DATA.mode);
-      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : await testTypingPage(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);

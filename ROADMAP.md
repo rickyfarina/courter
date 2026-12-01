@@ -7,7 +7,7 @@ map or matching code.
 ## Where things plug in
 
 - Facts about a place go in `src/data/countries.js` / `src/data/us-states.js`.
-  Every entry already has `flag: null` and `currency: null` slots.
+  Every country has `iso2` and `flag` filled in, and a `currency: null` slot.
 - A "mode" is an entry in `MODES` in `src/build.js`. It says what the answer is
   (`answer: e => e.capital`) and which aliases count. `pageMeta()` sets the page's
   file name, title and help text.
@@ -41,27 +41,21 @@ Possible improvements:
   big countries (Russia, Canada), once capital coordinates are in the data.
 - A capitals version: name the capital, tap the country.
 
-## Flags
+## Flags (typing mode built)
 
-Data: fill `flag` with the emoji flag (for example `'🇫🇷'`). Emoji flags are built
-from the 2-letter ISO code, so add an `iso2` field and generate them, rather than
-typing 197 emoji by hand. Kosovo uses `XK` (not official, but emoji support it on
-iPhone). US states have no emoji flags; they would need small SVG images in
-`docs/flags/`, which works without any network calls as long as the files ship
-with the site.
+Status: **flag -> country (typing)** is built for the world and the five regions
+(`*-flags.html`) and tested. Data: every country has `iso2` and
+`flag: 'flags/<iso2>.svg'`; the build copies the SVGs from the `flag-icons` package
+into `docs/flags/` (see `src/data/NOTES.md`). I chose SVG images over emoji so
+flags look the same on every device and work offline. The page reuses the
+"place it" skeleton (shuffled order, one current target, Skip) with the typing and
+matching code from the names quiz.
 
-Modes:
-1. **Flag → country (typing):** show a flag at the top, type the country; the
-   country lights up. Same matching rules as the names quiz. This is a new
-   "prompted typing" mode: like `place`, the page picks one target at a time,
-   but you answer by typing.
-2. **Flag → map (tapping):** show a flag, tap the country. This is the `place`
-   mode with the prompt changed from a name to a flag, so it should be a small
-   option on `place`.
-
-Check: iPhones show emoji flags; Windows desktop browsers show two letters
-instead. Since the phone is the main target that's acceptable, but SVG flags would
-look the same everywhere if that matters later.
+Still to do:
+- **Flag -> map (tapping):** show a flag, tap the country. This is the `place`
+  mode with the prompt changed from a name to a flag, so it could be a small
+  option on `place` (the `.ask` flag image is already there to reuse).
+- US state flags: they would need their own SVG files in `docs/flags/`.
 
 ## Currencies
 

@@ -8,7 +8,7 @@ Every quiz is a single web page with all its map data built in. There is no
 server and nothing is downloaded while you play, so it can be hosted for free as
 plain files.
 
-## What's included (22 quizzes)
+## What's included (28 quizzes)
 
 | Quiz | Pages | Answers |
 |---|---|---|
@@ -17,6 +17,7 @@ plain files.
 | US states | `us-states.html` | 50 |
 | US state capitals | `us-capitals.html` | 50 |
 | Place it on the map | the six world regions + US states | same counts |
+| Flags | the world + the five regions (`world-flags.html`, `africa-flags.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Hot and cold | `world-hotcold.html` | find 1 mystery country out of 197 |
 
 `docs/index.html` is the home page, with a link to every quiz.
@@ -59,6 +60,15 @@ country, measured between the nearest borders (worked out once by the build, so
 nothing is calculated over the internet): dark red means it shares a border, then
 orange, yellow, blue, and pale icy blue for 6,000 km or more. The list under the
 map shows your guesses, closest first. Fewest guesses is your best score.
+
+In **flags** mode the page shows one flag at a time and you type that country's
+name. No Enter needed; the same strict name rules and aliases apply, but only the
+flag on screen counts (typing another country does nothing, and Enter says "Not that
+one"). A short name that is the start of another country's name (Niger / Nigeria)
+still waits about 0.9 seconds. A correct answer turns the country green and the map
+glides to it, then the next flag appears. Skip shows the answer in red and counts
+as missed; Give up ends the quiz. The flags are SVG files shipped with the site
+(`docs/flags/`), so nothing is fetched from the internet.
 
 ## Build it
 
@@ -142,12 +152,13 @@ src/
   icons.js          the inline SVG icons, used in pages as __ICON_name__
   regions.js        map settings per region: area shown, projection, small-country rings
   data/
-    countries.js    the 197 countries: name, aliases, capital, capital aliases, region, flag, currency
+    countries.js    the 197 countries: name, aliases, capital, capital aliases, region, iso2, flag, currency
     us-states.js    the 50 states: same shape
     NOTES.md        every judgement call about answers and aliases, and why
 test/
   run-tests.js      the Playwright test described above
 docs/               the built site (what gets hosted). Don't edit by hand; rebuild instead.
+  flags/            the 197 flag SVGs (copied from the flag-icons package by the build, with its MIT licence)
 ROADMAP.md          design notes for flags, currencies and further modes
 ```
 

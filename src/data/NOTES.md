@@ -86,7 +86,16 @@ All 50 are the current official capitals, with full names required:
 `Baton Rouge`, `Des Moines`, `Santa Fe`. `St. Paul` and `Saint Paul` both work
 through the normal `St` = `Saint` rule.
 
+## Flags
+
+Each country has an `iso2` code (lowercase ISO 3166-1 alpha-2, set by a lookup
+table in `countries.js`) and `flag: 'flags/<iso2>.svg'`. Kosovo is `xk`, which is
+not an official ISO code but is the one flag-icons uses. The images come from the
+[flag-icons](https://github.com/lipis/flag-icons) npm package (MIT licence, 4x3
+SVGs). The build checks that every code has a file, then copies exactly those 197
+files and the package's LICENSE into `docs/flags/`. US states have `flag: null`.
+
 ## Empty slots for later
 
-Every entry has `flag: null` and `currency: null`. Fill these in the data file
-when building flag or currency quizzes; the quiz pages ignore fields they don't use.
+Every entry has `currency: null`. Fill it in the data file when building a
+currency quiz; the quiz pages ignore fields they don't use.
