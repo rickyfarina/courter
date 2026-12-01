@@ -8,13 +8,13 @@
   :root {
     --bg: #f6f7f9; --card: #ffffff; --ink: #1b2430; --muted: #6b7686; --line: #dde2e9;
     --sea: #e8f0f8; --land: #cfd6df; --land-edge: #f6f7f9; --ctx: #dfe4ea;
-    --found: #2f9e6e; --found-edge: #1d6e4b; --miss: #e0573d; --accent: #2b6cb0;
+    --found: #2f9e6e; --found-edge: #1d6e4b; --miss: #e0573d; --accent: #2b6cb0; --warn: #e9a23b;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #12161c; --card: #1a2029; --ink: #e8ecf1; --muted: #8e99a8; --line: #2a323d;
       --sea: #172131; --land: #3a4553; --land-edge: #1a2029; --ctx: #262e39;
-      --found: #3dbb87; --found-edge: #8be3bb; --miss: #ef6f55; --accent: #6aa7e8;
+      --found: #3dbb87; --found-edge: #8be3bb; --miss: #ef6f55; --accent: #6aa7e8; --warn: #d9952f;
     }
   }
   * { box-sizing: border-box; }
@@ -67,6 +67,17 @@
   .list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .chip { font-size: 13px; padding: 4px 9px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
   .chip.miss { border-color: var(--miss); color: var(--miss); }
+  .ask { flex: 1; min-width: 0; display: none; align-items: center; gap: 8px; font-size: 18px; padding: 9px 12px;
+    border-radius: 10px; border: 2px solid var(--accent); background: var(--card); }
+  .ask span { color: var(--muted); font-size: 15px; }
+  .ask b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+  .place .ask { display: flex; }
+  .place #inp { display: none; }
+  .hot { display: none; min-height: 20px; margin: 8px 2px 0; font-size: 14px; font-weight: 600; }
+  .place .hot { display: block; }
+  .hot.good { color: var(--found); }
+  .hot.bad { color: var(--miss); }
+  .c.wrong { fill: var(--warn); }
   .done { margin-top: 10px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
     font-size: 15px; display: none; }
   .done.on { display: block; }
@@ -82,11 +93,13 @@
       <div class="time" id="time">0:00</div>
     </div>
     <div class="row">
+      <div class="ask" id="ask"><span>Find</span><b id="target"></b></div>
       <input type="text" id="inp" placeholder="Type…" autocomplete="off" autocapitalize="off"
              autocorrect="off" spellcheck="false" enterkeyhint="done">
       <button id="give">Give up</button>
       <button id="reset">Reset</button>
     </div>
+    <div class="hot" id="hot" aria-live="polite"></div>
   </div>
 
   <div class="mapcard" id="mapcard">
@@ -109,6 +122,8 @@ const NS = 'http://www.w3.org/2000/svg';
 const svg = document.getElementById('svg');
 const inp = document.getElementById('inp');
 const W = DATA.W, H = DATA.H;
+const PLACE = DATA.mode === 'place';   // "place it on the map": the page names a place, you tap it
+if (PLACE) document.body.classList.add('place');
 document.getElementById('title').textContent = DATA.heading;
 inp.placeholder = DATA.placeholder;
 // In the capitals quizzes the answer is the capital and `place` is its country or state.
@@ -239,9 +254,9 @@ function endPtr(e) {
     svg.classList.remove('drag');
     if (moved < 12 && downTarget) {
       const now = performance.now();
-      if (now - lastTap < 320 && Math.hypot(e.clientX - lastTapXY[0], e.clientY - lastTapXY[1]) < 30) {   // double-tap zoom in
+      if (!PLACE && now - lastTap < 320 && Math.hypot(e.clientX - lastTapXY[0], e.clientY - lastTapXY[1]) < 30) {   // double-tap zoom in
         const [px, py] = toSvg(e.clientX, e.clientY); animateTo(zoomTarget(.45, px, py)); lastTap = 0;
-      } else { lastTap = now; lastTapXY = [e.clientX, e.clientY]; tapCountry(downTarget); }
+      } else { lastTap = now; lastTapXY = [e.clientX, e.clientY]; tapCountry(downTarget, e); }
     }
     rect = null;
   }
@@ -251,8 +266,9 @@ svg.addEventListener('pointerup', endPtr); svg.addEventListener('pointercancel',
 // ---------- tap to see a name ----------
 const tip = document.getElementById('tip'); let tipT;
 function showTip(txt) { tip.textContent = txt; tip.classList.add('on'); clearTimeout(tipT); tipT = setTimeout(() => tip.classList.remove('on'), 2000); }
-function tapCountry(t) {
+function tapCountry(t, e) {
   const it = byId[t.getAttribute && t.getAttribute('data-id')];
+  if (PLACE && !over) return guess(it ? it.id : null, e && toSvg(e.clientX, e.clientY));
   if (it && (it.found || it.revealed)) showTip(tipText(it));
 }
 
@@ -278,19 +294,21 @@ function markFound(it) {
   const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tipText(it);
   listEl.prepend(chip);
   showTip(tipText(it));
-  if (count === items.length) finish();
+  if (!PLACE && count === items.length) finish();
 }
 function finish(gaveUp) {
   over = true; stop(); inp.disabled = true;
   const secs = Math.floor((Date.now() - t0) / 1000);
   if (gaveUp) {
-    for (const it of items) if (!it.found) {
+    for (const it of items) if (!it.found && !it.revealed) {
       it.revealed = true; it.el.classList.add('miss'); if (it.ring) it.ring.classList.add('miss'); addLabel(it);
       const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = tipText(it); listEl.append(chip);
     }
     doneEl.textContent = `You got ${count} of ${items.length}. Missed ${DATA.noun} are in red; tap any one to see ${DATA.mode === 'capitals' ? 'the answer' : 'its name'}.`;
+  } else if (PLACE && count < items.length) {
+    doneEl.textContent = `You placed ${count} of ${items.length} within 3 taps, in ${fmt(secs)}. The ones you missed are in red.`;
   } else {
-    doneEl.textContent = `All ${items.length} found in ${fmt(secs)}.`;
+    doneEl.textContent = `All ${items.length} ${PLACE ? 'placed' : 'found'} in ${fmt(secs)}.`;
   }
   doneEl.classList.add('on');
 }
@@ -303,7 +321,8 @@ function reset() {
     if (it.ring) it.ring.setAttribute('class', 'ring');
     if (it.lbl) { it.lbl.remove(); it.lbl = null; }
   }
-  document.getElementById('zfit').click(); inp.focus();
+  document.getElementById('zfit').click();
+  if (PLACE) placeReset(); else inp.focus();
 }
 document.getElementById('reset').onclick = reset;
 document.getElementById('give').onclick = () => { if (!over) { start(); finish(true); } };
@@ -333,8 +352,87 @@ inp.addEventListener('input', () => { if (inp.value.trim()) start(); check(false
 inp.addEventListener('keydown', e => {
   if (e.key === 'Enter') { const before = count; check(true); if (count === before && inp.value) { inp.classList.add('bad'); setTimeout(() => inp.classList.remove('bad'), 300); } }
 });
+// ---------- "place it on the map" mode ----------
+// The page names a place; you tap it. A wrong tap says how far off you were (km) and which
+// way to go, plus "warmer" / "colder" compared with your previous tap. After 3 wrong taps
+// the answer is shown in red and the next place comes up.
+const MAX_TRIES = 3;
+let order = [], pos = 0, tries = 0, lastKm = null;
+const hotEl = document.getElementById('hot'), targetEl = document.getElementById('target');
+function current() { return over ? null : items[order[pos]] || null; }
+function hot(txt, cls) { hotEl.textContent = txt; hotEl.className = 'hot' + (cls ? ' ' + cls : ''); }
+function showTarget() { const t = current(); targetEl.textContent = t ? t.name : ''; }
+function placeReset() {
+  order = items.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  pos = 0; tries = 0; lastKm = null; hot(''); showTarget();
+}
+function forceTarget(id) { // used by the tests: make `id` the current target
+  const i = items.indexOf(byId[id]); order.splice(order.indexOf(i), 1); order.splice(pos, 0, i); showTarget();
+}
+// Great-circle distance in km and the direction words, from real-world centres.
+const RAD = Math.PI / 180;
+function km(a, b) {
+  const dLat = (b.lat - a.lat) * RAD, dLon = (b.lon - a.lon) * RAD;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+// Size of the whole quiz area, so "hot" means the same thing on the US map and the world map.
+let span = 1;
+for (const a of items) for (const b of items) span = Math.max(span, km(a, b));
+// Rough km per map unit, for taps on the sea where there's no country centre to measure from.
+const kmPerUnit = (() => { const r = []; for (let i = 0; i < items.length; i++) { const a = items[i], b = items[(i * 7 + 3) % items.length];
+  const d = Math.hypot(a.cx - b.cx, a.cy - b.cy); if (d > 20) r.push(km(a, b) / d); } r.sort((x, y) => x - y); return r[r.length >> 1] || 1; })();
+const DIRS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'], ARROWS = '\u2191\u2197\u2192\u2198\u2193\u2199\u2190\u2196';
+function direction(fx, fy, tx, ty) { // on-screen direction from the tap to the target (up = north on these maps)
+  const ang = Math.atan2(tx - fx, -(ty - fy)) / RAD;  // 0 = up, 90 = right
+  const i = ((Math.round(ang / 45) % 8) + 8) % 8;
+  return ARROWS[i] + ' ' + DIRS[i];
+}
+function heat(d) {
+  const f = d / span;
+  return f < .04 ? 'Burning hot' : f < .1 ? 'Hot' : f < .2 ? 'Warm' : f < .35 ? 'Cool' : 'Cold';
+}
+function guess(id, pt) {
+  const t = current(); if (!t) return;
+  start();
+  if (id === t.id) {
+    markFound(t);
+    hot(`\u2713 ${t.name}${tries ? ` (on try ${tries + 1})` : ''}`, 'good');
+    return next();
+  }
+  tries++;
+  const tapped = id ? byId[id] : null;
+  const from = tapped ? [tapped.cx, tapped.cy] : (pt || [t.cx, t.cy]);
+  const d = tapped ? km(tapped, t) : Math.hypot(from[0] - t.cx, from[1] - t.cy) * kmPerUnit;
+  if (tapped) { tapped.el.classList.add('wrong'); setTimeout(() => tapped.el.classList.remove('wrong'), 900); showTip(`That's ${tapped.name}`); }
+  if (tries >= MAX_TRIES) { // reveal and move on
+    t.revealed = true; t.el.classList.add('miss', 'flash'); setTimeout(() => t.el.classList.remove('flash'), 800);
+    if (t.ring) t.ring.classList.add('miss'); addLabel(t);
+    const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = t.name; listEl.prepend(chip);
+    hot(`\u2717 ${t.name} is the one in red.`, 'bad');
+    return next();
+  }
+  const trend = lastKm == null ? '' : d < lastKm - 1 ? ' Warmer.' : d > lastKm + 1 ? ' Colder.' : '';
+  lastKm = d;
+  const rounded = d < 100 ? Math.max(10, Math.round(d / 10) * 10) : Math.round(d / 50) * 50;
+  hot(`${heat(d)}: about ${rounded.toLocaleString('en-US')} km off. Go ${direction(from[0], from[1], t.cx, t.cy)}.${trend} (${MAX_TRIES - tries} ${MAX_TRIES - tries === 1 ? 'try' : 'tries'} left)`, 'bad');
+}
+function next() {
+  pos++; tries = 0; lastKm = null;
+  if (pos >= order.length) { finish(); targetEl.textContent = 'Done'; } else showTarget();
+}
+document.getElementById('give').textContent = PLACE ? 'Skip' : 'Give up';
+if (PLACE) {
+  // In this mode the first button skips the current place (it is shown in red) instead of ending the game.
+  document.getElementById('give').onclick = () => {
+    const t = current(); if (!t) return; start(); tries = MAX_TRIES - 1; guess(null, [-1e6, -1e6]);
+  };
+  placeReset();
+}
+
 applyView();
-inp.focus();
+if (!PLACE) inp.focus();
 </script>
 </body>
 </html>

@@ -125,9 +125,10 @@ function finishGeometry(kept, quizIds, proj, W, H) {
 
 // ---------- step 3+4: data + shapes -> page ----------
 const MODES = {
-  // mode: [file suffix, heading, placeholder, noun for "missed X", answer field, alias field]
-  names: { suffix: '', answer: e => e.name, aliases: e => e.aliases },
-  capitals: { suffix: '-capitals', answer: e => e.capital, aliases: e => e.capitalAliases },
+  // What the player has to come up with in each mode, and which other answers count.
+  names: { answer: e => e.name, aliases: e => e.aliases },        // type the country/state name
+  capitals: { answer: e => e.capital, aliases: e => e.capitalAliases }, // type the capital
+  place: { answer: e => e.name, aliases: () => [] },              // the page names a place; tap it on the map
 };
 
 function pageMeta(key, mode) {
@@ -147,6 +148,13 @@ function pageMeta(key, mode) {
     heading: isUS ? 'United States — State Capitals' : `${R.title} — Capitals`,
     placeholder: 'Type a capital…', noun: 'capitals',
     hint: `Type a capital city and its ${thing} lights up. ${zoom} Full names are required (St. is fine for Saint). ${isUS ? '' : 'Where a country has more than one capital, any of them counts. '}${R.note || ''}`.trim(),
+  };
+  if (mode === 'place') return {
+    file: isUS ? 'us-place.html' : `${key}-place.html`,
+    title: isUS ? 'Place the US States' : `Place the Countries: ${R.title}`,
+    heading: isUS ? 'United States \u2014 Place It' : `${R.title} \u2014 Place It`,
+    placeholder: '', noun: isUS ? 'states' : 'countries',
+    hint: `Tap the ${thing} named at the top. A wrong tap tells you how far off you were and which way to go, plus warmer or colder than your last tap. After 3 wrong taps the answer is shown in red. Drag to pan; pinch or use + / \u2212 to zoom (double-tap zoom is off here, because every tap is a guess). ${R.note || ''}`.trim(),
   };
   throw new Error('unknown mode ' + mode);
 }
@@ -189,13 +197,14 @@ function buildMap(key) {
 // ---------- home page ----------
 function buildIndex(pages) {
   const link = p => `<a class="card" href="${p.file}"><b>${p.label}</b><span>${p.count}</span></a>`;
-  const label = p => p.key === 'us' ? (p.mode === 'names' ? 'States' : 'State capitals') : REGIONS[p.key].title;
+  const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states' })[p.mode] : REGIONS[p.key].title;
   const order = ['world', ...COUNTRY_REGIONS];
   const group = (mode, keys) => keys.map(k => pages.find(p => p.key === k && p.mode === mode)).filter(Boolean).map(p => link({ ...p, label: label(p) })).join('\n      ');
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
     .replace('__COUNTRIES__', () => group('names', order))
     .replace('__CAPITALS__', () => group('capitals', order))
-    .replace('__US__', () => group('names', ['us']) + '\n      ' + group('capitals', ['us']));
+    .replace('__US__', () => group('names', ['us']) + '\n      ' + group('capitals', ['us']))
+    .replace('__PLACE__', () => group('place', [...order, 'us']));
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');
 }
