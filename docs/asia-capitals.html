@@ -328,7 +328,7 @@ const CONTS = [['all', 'All'], ['western', 'Americas'], ['europe', 'Europe'], ['
 function contView(reg) {
   if (reg === 'all') return initialView();
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  const maxHalf = .1 * W;                           // a huge or antimeridian-wrapped shape (Russia, Fiji) must not stretch its continent
+  const maxHalf = .04 * W;                          // a huge or antimeridian-wrapped shape (Russia, Fiji) must not stretch its continent
   const xs = items.filter(it => it.reg === reg).map(it => it.cx).sort((p, q) => p - q), med = xs[xs.length >> 1];
   for (const it of items) if (it.reg === reg && Math.abs(it.cx - med) < .35 * W) {   // skip islands wrapped to the other map edge
     const hw = Math.min(it.w / 2, maxHalf), hh = Math.min(it.h / 2, maxHalf);
