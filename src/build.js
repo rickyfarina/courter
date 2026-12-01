@@ -203,6 +203,8 @@ const MODES = {
   hotcold: { answer: e => e.name, aliases: e => e.aliases },      // world only: guess countries by name, each is coloured by distance to a hidden one
   flags: { answer: e => e.name, aliases: e => e.aliases },        // countries only: the page shows a flag, you type its country
   flagpick: { answer: e => e.name, aliases: () => [] },           // countries only: the page names a country (highlighted on the map), you pick its flag from 4
+  currency: { answer: e => e.name, aliases: e => e.aliases },     // countries only: the page shows a currency unit as text, you type the country that uses it
+  currpick: { answer: e => e.name, aliases: () => [] },           // countries only: the page names a country (highlighted on the map), you pick its currency from 4
   learn: { answer: e => e.name, aliases: e => e.aliases },        // one place is outlined on the map; you type its name
 };
 
@@ -245,6 +247,20 @@ function pageMeta(key, mode) {
     placeholder: '', noun: 'flags',
     hint: `A country is named at the top and outlined on the map. Tap its flag from the four choices (or press 1 to 4). A wrong pick shows which country that flag belongs to and counts as missed; Skip shows the right flag and counts as missed; Give up ends the quiz. ${zoom} ${R.note || ''}`.trim(),
   };
+  if (mode === 'currency') return {
+    file: `${key}-currency.html`,
+    title: `Currencies: ${R.title}`,
+    heading: `${R.title} \u2014 Currencies`,
+    placeholder: 'Type the country\u2026', noun: 'currencies',
+    hint: `A currency is shown at the top. Type the name of the country that uses it and the country lights up on the map. No need to press Enter. Only currencies used by one country on this map are asked, so shared ones like the euro or the US dollar are left out. Skip shows the answer in red and moves on, and counts as missed; Give up ends the quiz. Only the currency shown counts. ${zoom} Full names are required (St. is fine for Saint). ${R.note || ''}`.trim(),
+  };
+  if (mode === 'currpick') return {
+    file: `${key}-currpick.html`,
+    title: `Pick the Currency: ${R.title}`,
+    heading: `${R.title} \u2014 Pick the Currency`,
+    placeholder: '', noun: 'currencies',
+    hint: `A country is named at the top and outlined on the map. Tap its currency from the four choices (or press 1 to 4). A wrong pick shows the right currency and counts as missed; Skip shows the right one and counts as missed; Give up ends the quiz. ${zoom} ${R.note || ''}`.trim(),
+  };
   if (mode === 'learn') return {
     file: isUS ? 'us-learn.html' : `${key}-learn.html`,
     title: isUS ? 'Learn the US States' : `Learn the Countries: ${R.title}`,
@@ -267,7 +283,12 @@ function buildPage(key, geo, entries, mode, dist) {
   const missing = entries.filter(e => !geo.shapes[e.id]).map(e => e.name);
   if (missing.length) throw new Error(`${key}: no map shape for ${missing.join(', ')}`);
 
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'flags', 'flagpick', 'learn'].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' ? { flag: e.flag } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
+  // Currency quiz: a currency unit is only asked if no other country on this page uses it (one right answer). The map still
+  // draws every country; the others carry ask: false and never count.
+  const unitCount = {};
+  for (const e of entries) unitCount[e.currencyUnit] = (unitCount[e.currencyUnit] || 0) + 1;
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'flags', 'flagpick', 'learn', 'currency', 'currpick'].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' ? { flag: e.flag } : {}),
+    ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currency' ? { ask: unitCount[e.currencyUnit] === 1 } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
   const seen = {};
@@ -276,6 +297,8 @@ function buildPage(key, geo, entries, mode, dist) {
     seen[k] = q.place || q.name;
   }
 
+  const asked = quiz.filter(q => q.ask !== false).length;
+  if (mode === 'currency' && asked < 5) { console.log(`${meta.file.padEnd(24)} skipped: only ${asked} currencies are unique on this map`); return null; }
   const data = {
     W: geo.W, H: geo.H, mode, title: R.title, heading: meta.heading, placeholder: meta.placeholder, noun: meta.noun, thing: key === 'us' ? 'state' : 'country', hint: meta.hint,
     tinyArea: R.tinyArea || 0, noLabel: R.noLabel || [], tinyDim: R.tinyDim || 22, maxZoom: R.maxZoom || 14,
@@ -289,8 +312,8 @@ function buildPage(key, geo, entries, mode, dist) {
     .replace('__NORM__', () => norm.toString())
     .replace('__DATA__', () => JSON.stringify(data));
   fs.writeFileSync(path.join(OUT, meta.file), html);
-  console.log(`${meta.file.padEnd(24)} ${String(quiz.length).padStart(3)} places  ${String(Math.round(html.length / 1024)).padStart(5)} KB`);
-  return { key, mode, file: meta.file, count: quiz.length, title: meta.title };
+  console.log(`${meta.file.padEnd(24)} ${String(asked).padStart(3)} places  ${String(Math.round(html.length / 1024)).padStart(5)} KB`);
+  return { key, mode, file: meta.file, count: asked, title: meta.title };
 }
 
 function buildMap(key) {
@@ -298,19 +321,19 @@ function buildMap(key) {
   if (new Set(ids).size !== ids.length) throw new Error(`${key}: duplicate ids`);
   const geo = key === 'us' ? usGeometry(R, ids) : countryGeometry(R, ids);
   let dist = null;
-  return Object.keys(MODES).filter(m => (m !== 'hotcold' || key === 'world') && !(key === 'us' && (m === 'flags' || m === 'flagpick'))).map(mode => {
+  return Object.keys(MODES).filter(m => (m !== 'hotcold' || key === 'world') && !(key === 'us' && ['flags', 'flagpick', 'currency', 'currpick'].includes(m))).map(mode => {
     if (mode === 'hotcold' && !dist) {
       const t0 = Date.now(); dist = borderDistances(geo.geoms, ids);
       console.log(`border distances: ${ids.length} countries, ${dist.refined} refined pairs, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
       dist = dist.tri;
     }
     return buildPage(key, geo, entries, mode, dist);
-  });
+  }).filter(Boolean);
 }
 
 // ---------- home page ----------
 function buildIndex(pages) {
-  const noun = p => p.mode === 'capitals' ? p.mode : p.mode === 'flags' || p.mode === 'flagpick' ? 'flags' : p.key === 'us' ? 'states' : 'countries';
+  const noun = p => p.mode === 'capitals' ? p.mode : p.mode === 'flags' || p.mode === 'flagpick' ? 'flags' : p.mode === 'currency' || p.mode === 'currpick' ? (p.mode === 'currency' ? 'currencies' : 'countries') : p.key === 'us' ? 'states' : 'countries';
   const link = p => `<a class="rb${p.key === 'world' ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}"${p.mode === 'hotcold' ? ' data-lower="1"' : ''}>` +
     `<span class="rl">${p.label}</span><span class="rs">${p.count} ${noun(p)}</span></a>`;
   const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states', learn: 'US states' })[p.mode] : REGIONS[p.key].title;
@@ -324,6 +347,8 @@ function buildIndex(pages) {
     .replace('__HOTCOLD__', () => group('hotcold', ['world']))
     .replace('__FLAGS__', () => group('flags', order))
     .replace('__FLAGPICK__', () => group('flagpick', order))
+    .replace('__CURRENCY__', () => group('currency', order))
+    .replace('__CURRPICK__', () => group('currpick', order))
     .replace('__LEARN__', () => group('learn', [...order, 'us']));
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');

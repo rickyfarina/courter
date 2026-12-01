@@ -75,11 +75,11 @@
   .place .ask { display: flex; }
   /* flags: the prompt is a flag image; the answer is typed, so the input stays */
   #quit { display: none; }
-  .flags #quit, .learn #quit { display: block; }
-  .flags .row, .learn .row { flex-wrap: wrap; }
-  .flags .row button, .learn .row button { padding: 0 10px; font-size: 14px; }
-  .flags #inp, .learn #inp { padding-left: 10px; padding-right: 10px; }
-  .flags .ask, .learn .ask { display: flex; flex: 1 1 100%; justify-content: center; padding: var(--sp-2); }
+  .flags #quit, .learn #quit, .curr #quit { display: block; }
+  .flags .row, .learn .row, .curr .row { flex-wrap: wrap; }
+  .flags .row button, .learn .row button, .curr .row button { padding: 0 10px; font-size: 14px; }
+  .flags #inp, .learn #inp, .curr #inp { padding-left: 10px; padding-right: 10px; }
+  .flags .ask, .learn .ask, .curr .ask { display: flex; flex: 1 1 100%; justify-content: center; padding: var(--sp-2); }
   .flags .ask span, .flags .ask b, .flags .ask.fin img { display: none; }
   .flags .ask.fin b { display: block; }
   /* learn: the prompt is a plain question (the answer is never in it); the country is outlined on the map */
@@ -88,6 +88,11 @@
   .learn .ask b { display: none; }
   .learn .ask.fin b { display: block; }
   .learn .ask.fin span { display: none; }
+  /* currencies (typed): a small question above the currency unit, big and bold; the country is never shown */
+  .curr .ask { flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-2); text-align: center; }
+  .curr .ask span { font-size: var(--fs-sm); }
+  .curr .ask b { font-size: 30px; line-height: 1.15; letter-spacing: -.01em; white-space: normal; overflow-wrap: anywhere; }
+  .curr .ask.fin span { display: none; }
   .ask img { display: block; height: 72px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-sm);
     border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
   @media (min-width: 700px) { .ask img { height: 108px; } }
@@ -106,6 +111,7 @@
   .opt img { display: block; height: 56px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--sp-1);
     border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); pointer-events: none; }
   @media (min-width: 700px) { .opt img { height: 72px; } }
+  .cpick .opt { min-height: 56px; padding: var(--sp-2); font-size: 17px; font-weight: 650; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
   .opt.ok { border-color: var(--found); background: color-mix(in srgb, var(--found) 28%, var(--card)); animation: optpulse .3s var(--ease); }
   .opt.no { border-color: var(--miss); background: color-mix(in srgb, var(--miss) 28%, var(--card)); animation: shake .25s; }
   @keyframes optpulse { 40% { transform: scale(1.05); } }
@@ -113,7 +119,7 @@
   .c.atoll.target { stroke: var(--accent); stroke-width: var(--asw, 3); }
   .ring.target { stroke: var(--accent); stroke-dasharray: none; stroke-width: var(--rswf, 2); opacity: 1; }
   .hot { display: none; min-height: 20px; margin: var(--sp-2) 2px 0; font-size: var(--fs-sm); font-weight: 600; }
-  .place .hot, .hotcold .hot, .flags .hot, .learn .hot, .fpick .hot { display: block; }
+  .place .hot, .hotcold .hot, .flags .hot, .learn .hot, .curr .hot, .fpick .hot { display: block; }
   .hot .ico { display: inline-block; vertical-align: -.2em; margin-right: 4px; }
   .hot.good { color: var(--found); }
   .hot.bad { color: var(--miss); }
@@ -242,15 +248,19 @@ if (HOT) document.body.classList.add('hotcold');
 if (FLAGS) document.body.classList.add('flags');
 const LEARN = DATA.mode === 'learn';   // "learn": one place is outlined on the map; you type its name (flags skeleton, no flag image)
 if (LEARN) document.body.classList.add('learn');
-const TYPED = FLAGS || LEARN;   // the typed-answer-for-the-current-target modes
-const FPICK = DATA.mode === 'flagpick';   // "pick the flag": the page names a country and outlines it on the map; you pick its flag from 4
+const CURR = DATA.mode === 'currency';   // "currencies": the page shows a currency unit as text; you type its country (flags skeleton, text prompt)
+if (CURR) document.body.classList.add('curr');
+const TYPED = FLAGS || LEARN || CURR;   // the typed-answer-for-the-current-target modes
+const CPICK = DATA.mode === 'currpick';   // "pick the currency": like pick the flag, but the four choices are currency names
+const FPICK = DATA.mode === 'flagpick' || CPICK;   // "pick the flag": the page names a country and outlines it on the map; you pick its flag (or currency) from 4
 if (FPICK) document.body.classList.add('fpick');
+if (CPICK) document.body.classList.add('cpick');
 document.getElementById('title').textContent = DATA.heading;
 inp.placeholder = DATA.placeholder;
 // In the capitals quizzes the answer is the capital and `place` is its country or state.
 const tipText = it => it.place ? `${it.name} \u2014 ${it.place}` : it.name;
 document.getElementById('hint').textContent = DATA.hint;
-document.getElementById('tot').textContent = DATA.quiz.length;
+document.getElementById('tot').textContent = DATA.quiz.filter(q => q.ask !== false).length;
 if (HOT) document.querySelector('.score').innerHTML = '<small>Guesses </small><span id="n">0</span>';
 
 // ---------- normalisation + matching ----------
@@ -260,6 +270,8 @@ const items = DATA.quiz.map(q => ({
   ...q, keys: [q.name, ...q.aliases].map(norm), found: false, revealed: false, el: null, ring: null, lbl: null
 }));
 const byId = Object.fromEntries(items.map(i => [i.id, i]));
+// Every country is drawn, but only `pool` ones are asked (currencies: units no other country on the page shares). All totals use pool.
+const pool = items.filter(it => it.ask !== false);
 
 // ---------- draw ----------
 function mk(tag, attrs, parent) {
@@ -495,14 +507,14 @@ function ripple(it) {
 }
 function pulse(it) { it.el.classList.remove('flash'); void it.el.getBoundingClientRect(); it.el.classList.add('flash'); setTimeout(() => it.el.classList.remove('flash'), 500); ripple(it); }
 function markFound(it) {
-  it.found = true; count++; nEl.textContent = count; bar.style.width = (count / items.length * 100) + '%';
+  it.found = true; count++; nEl.textContent = count; bar.style.width = (count / pool.length * 100) + '%';
   it.el.classList.add('found'); pulse(it);
   if (it.ring) it.ring.classList.add('found');
   addLabel(it);
   const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tipText(it);
   listEl.prepend(chip);
   showTip(tipText(it));
-  if (!PLACE && !TYPED && !FPICK && count === items.length) finish();   // place, flags and pick-the-flag finish from next()
+  if (!PLACE && !TYPED && !FPICK && count === pool.length) finish();   // place, flags and pick-the-flag finish from next()
 }
 function finish(gaveUp) {
   if (HOT) return finishHot(gaveUp);
@@ -512,16 +524,16 @@ function finish(gaveUp) {
   if (FPICK) { clearTimeout(nextT); highlight(null); optsEl.hidden = true; }
   const secs = Math.floor((Date.now() - t0) / 1000);
   if (gaveUp) {
-    for (const it of items) if (!it.found && !it.revealed) {
+    for (const it of pool) if (!it.found && !it.revealed) {
       it.revealed = true; it.el.classList.add('miss'); if (it.ring) it.ring.classList.add('miss'); addLabel(it);
       const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = tipText(it); listEl.append(chip);
     }
-    doneEl.textContent = `You got ${count} of ${items.length}. Missed ${DATA.noun} are in red; tap any one to see ${DATA.mode === 'capitals' ? 'the answer' : 'its name'}.`;
-  } else if ((PLACE || TYPED || FPICK) && count < items.length) {
-    doneEl.textContent = FPICK ? `You picked ${count} of ${items.length} flags in ${fmt(secs)}. The ones you missed are in red.` : PLACE ? `You placed ${count} of ${items.length} within 3 taps, in ${fmt(secs)}. The ones you missed are in red.`
-      : `You named ${count} of ${items.length} ${LEARN ? DATA.noun : 'flags'} in ${fmt(secs)}. The ones you missed are in red.`;
+    doneEl.textContent = `You got ${count} of ${pool.length}. Missed ${DATA.noun} are in red; tap any one to see ${DATA.mode === 'capitals' ? 'the answer' : 'its name'}.`;
+  } else if ((PLACE || TYPED || FPICK) && count < pool.length) {
+    doneEl.textContent = FPICK ? `You picked ${count} of ${pool.length} ${DATA.noun} in ${fmt(secs)}. The ones you missed are in red.` : PLACE ? `You placed ${count} of ${pool.length} within 3 taps, in ${fmt(secs)}. The ones you missed are in red.`
+      : `You named ${count} of ${pool.length} ${DATA.noun} in ${fmt(secs)}. The ones you missed are in red.`;
   } else {
-    doneEl.textContent = `All ${items.length} ${PLACE ? 'placed' : 'found'} in ${fmt(secs)}.`;
+    doneEl.textContent = `All ${pool.length} ${PLACE ? 'placed' : 'found'} in ${fmt(secs)}.`;
   }
   doneEl.classList.add('on');
   document.getElementById('give').textContent = 'Results';
@@ -534,8 +546,8 @@ const WAVE_MS = 900;
 let waveT = 0;
 function runWave() {
   let lo = Infinity, hi = -Infinity;
-  for (const it of items) { lo = Math.min(lo, it.cx); hi = Math.max(hi, it.cx); }
-  for (const it of items) { it.el.style.animationDelay = ((it.cx - lo) / Math.max(1, hi - lo) * 600) + 'ms'; it.el.classList.add('wave'); }
+  for (const it of pool) { lo = Math.min(lo, it.cx); hi = Math.max(hi, it.cx); }
+  for (const it of pool) { it.el.style.animationDelay = ((it.cx - lo) / Math.max(1, hi - lo) * 600) + 'ms'; it.el.classList.add('wave'); }
   waveT = setTimeout(clearWave, WAVE_MS + 100);
 }
 function clearWave() { clearTimeout(waveT); for (const it of items) { it.el.classList.remove('wave'); it.el.style.animationDelay = ''; } }
@@ -550,7 +562,7 @@ function readBest() {
 }
 // Records a finished run; returns { isNew, rec } where rec is what was saved.
 function saveBest(n, secs) {
-  const total = items.length, old = readBest();
+  const total = pool.length, old = readBest();
   const oldBest = old && Number.isFinite(old.best) ? old.best : 0;
   const oldTime = old && Number.isFinite(old.bestTime) ? old.bestTime : null;
   const perfect = n === total;
@@ -570,7 +582,7 @@ const shareBtn = document.getElementById('res-share'), againBtn = document.getEl
 let lastRes = null, shareTimer = null;
 let resT = 0;
 function showResults(n, secs, saved, delay) {
-  const total = items.length, perfect = n === total;
+  const total = pool.length, perfect = n === total;
   lastRes = { n, secs };
   document.getElementById('res-h').textContent = perfect ? 'Perfect!' : 'Quiz over';
   document.getElementById('res-sub').textContent = DATA.heading;
@@ -582,7 +594,7 @@ function showResults(n, secs, saved, delay) {
   if (saved.isNew) bestEl.textContent = 'New best!';
   else if (r.best > 0) bestEl.textContent = 'Best: ' + r.best + ' / ' + total + (r.bestTime != null ? ' in ' + fmt(r.bestTime) : '');
   else bestEl.textContent = '';
-  const missed = items.filter(it => !it.found), ul = document.getElementById('res-miss-list');
+  const missed = pool.filter(it => !it.found), ul = document.getElementById('res-miss-list');
   ul.innerHTML = '';
   for (const it of missed) { const li = document.createElement('li'); li.textContent = tipText(it); ul.append(li); }
   document.getElementById('res-miss-h').textContent = 'Missed (' + missed.length + ')';
@@ -595,7 +607,7 @@ function openResults() { clearTimeout(resT); resEl.classList.add('on'); againBtn
 function closeResults() { if (!resEl.classList.contains('on')) return; resEl.classList.remove('on'); giveBtn.focus(); }
 function shareText() {
   if (lastRes.hot) return hotShareText();
-  return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + items.length + ' in ' + fmt(lastRes.secs) + '\n' +
+  return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + pool.length + ' in ' + fmt(lastRes.secs) + '\n' +
     (/^https?:/.test(location.href) ? location.href + '\n' : '');
 }
 function copyText(text) {
@@ -659,7 +671,7 @@ function check(final) {
     return;
   }
   inp.value = '';
-  if (TYPED) { start(); markFound(hit); hot(hit.name, 'good', 'check'); if (!LEARN) animateTo(viewOn(hit)); return next(); }
+  if (TYPED) { start(); markFound(hit); hot(CURR ? `${hit.name} (${hit.currency})` : hit.name, 'good', 'check'); if (!LEARN) animateTo(viewOn(hit)); return next(); }
   if (hit.found) { // already have it: pulse it
     pulse(hit); showTip(tipText(hit) + ' (already found)');
     return;
@@ -686,20 +698,29 @@ const hotEl = document.getElementById('hot'), targetEl = document.getElementById
 const askEl = document.getElementById('ask'), quitBtn = document.getElementById('quit'), optsEl = document.getElementById('opts');
 let flagImg = null, preload = null;
 let nextT = 0, locked = false, opts = [], queued = null, hl = null, laidOut = false;   // pick the flag: pending advance, input lock, the 4 buttons, next question's choices, outlined country
-if (FPICK) askEl.querySelector('span').textContent = 'Which flag is';
+if (FPICK) askEl.querySelector('span').textContent = CPICK ? 'Currency of' : 'Which flag is';
+if (CURR) askEl.querySelector('span').textContent = 'Which country uses this currency?';
+if (CPICK) optsEl.setAttribute('aria-label', 'Currency choices');
 if (LEARN) askEl.querySelector('span').textContent = `Which ${DATA.thing} is outlined?`;
 if (FLAGS) { flagImg = new Image(); flagImg.alt = 'Flag to identify'; flagImg.id = 'flag'; flagImg.decoding = 'async'; askEl.append(flagImg); }
-function current() { return over ? null : items[order[pos]] || null; }
+function current() { return over ? null : items[order[pos]] || null; }   // order holds indexes into items, pool members only
 const ICON = { check: '__ICON_check__', close: '__ICON_close__', arrowUp: '__ICON_arrowUp__', thermometer: '__ICON_thermometer__' };
 function hot(txt, cls, icon, deg) { hotEl.textContent = txt; if (icon) { hotEl.insertAdjacentHTML('afterbegin', ICON[icon]); const s = hotEl.firstChild; if (deg) s.style.transform = `rotate(${deg}deg)`; } hotEl.className = 'hot' + (cls ? ' ' + cls : ''); }
 const shuf = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
 const TWINS = ['id mc', 'td ro', 'ie ci', 'nl lu'];   // flags that look the same at a glance: never offered together
 const twins = (a, b) => { const x = a.flag.slice(6, 8), y = b.flag.slice(6, 8); return TWINS.some(p => p.includes(x) && p.includes(y)); };
-// The correct flag plus 3 distractors from other countries on this page (same continent first on the world page), shuffled.
+// What a choice button shows, and what makes two choices "the same": look-alike flags, or an equal currency unit (Dollar, Peso...).
+const clash = (a, b) => CPICK ? a.currencyUnit === b.currencyUnit : twins(a, b);
+function paintChoice(b, it) {
+  if (CPICK) { b.textContent = it.currencyUnit; return; }
+  const im = new Image(); im.alt = ''; im.src = it.flag; b.append(im);
+}
+// The correct choice plus 3 distractors from other countries on this page (same continent first on the world page), shuffled.
+// Currencies: all four units differ, so exactly one is right.
 function choicesFor(t) {
-  const rest = items.filter(i => i !== t), same = DATA.conts ? rest.filter(i => i.reg === t.reg) : [];
+  const rest = pool.filter(i => i !== t), same = DATA.conts ? rest.filter(i => i.reg === t.reg) : [];
   const out = [t];
-  for (const i of [...shuf(same), ...shuf(rest.filter(i => !same.includes(i)))]) if (out.length < 4 && !out.some(o => twins(o, i))) out.push(i);
+  for (const i of [...shuf(same), ...shuf(rest.filter(i => !same.includes(i)))]) if (out.length < 4 && !out.some(o => clash(o, i))) out.push(i);
   return shuf(out);
 }
 function highlight(t) {   // outline one country as the current target (null clears it)
@@ -711,13 +732,13 @@ function showChoices(t) {
   const ch = queued && queued.t === t ? queued.ch : choicesFor(t);
   optsEl.textContent = ''; opts = [];
   ch.forEach((it, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-label', 'Flag option ' + (i + 1));
-    const im = new Image(); im.alt = ''; im.src = it.flag; b.append(im); b.onclick = () => pick(i);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-label', (CPICK ? 'Currency option ' : 'Flag option ') + (i + 1) + (CPICK ? ': ' + it.currencyUnit : ''));
+    paintChoice(b, it); b.onclick = () => pick(i);
     optsEl.append(b); opts.push({ it, b });
   });
   const n = items[order[pos + 1]];   // fetch the next question's flags ahead so the switch is instant
   queued = n ? { t: n, ch: choicesFor(n) } : null;
-  preload = queued ? queued.ch.map(it => { const p = new Image(); p.src = it.flag; return p; }) : null;
+  preload = queued && !CPICK ? queued.ch.map(it => { const p = new Image(); p.src = it.flag; return p; }) : null;
 }
 // Marks a country as missed (red) without scoring: used by Skip, a wrong pick and Give up's reveal.
 function reveal(t) {
@@ -730,9 +751,9 @@ function pick(i) {
   locked = true; start(); highlight(null);
   const o = opts[i], right = opts.find(x => x.it === t);
   right.b.classList.add('ok');
-  if (o.it === t) { markFound(t); hot(t.name, 'good', 'check'); nextT = setTimeout(advance, 600); return; }
+  if (o.it === t) { markFound(t); hot(CPICK ? `${t.name}: ${t.currency}` : t.name, 'good', 'check'); nextT = setTimeout(advance, 600); return; }
   o.b.classList.add('no'); reveal(t); animateTo(viewOn(t));
-  hot(`That was the flag of ${o.it.name}`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
+  hot(CPICK ? `Wrong: ${t.name} uses the ${t.currency}` : `That was the flag of ${o.it.name}`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
 }
 function advance() { locked = false; next(); }
 function showTarget() {
@@ -747,6 +768,10 @@ function showTarget() {
     highlight(t); if (t && laidOut) animateTo(viewOn(t));
     return;
   }
+  if (CURR) {   // the prompt is the currency unit as text (never the country)
+    askEl.classList.toggle('fin', !t); targetEl.textContent = t ? t.currencyUnit : '';
+    return;
+  }
   if (FLAGS) {   // the prompt is the flag itself (never its name); the next flag is fetched ahead so the switch is instant
     askEl.classList.toggle('fin', !t); if (t) flagImg.src = t.flag;
     const n = items[order[pos + 1]]; if (n) { preload = new Image(); preload.src = n.flag; }
@@ -755,7 +780,7 @@ function showTarget() {
   targetEl.textContent = t ? t.name : '';
 }
 function placeReset() {
-  order = items.map((_, i) => i);
+  order = items.map((_, i) => i).filter(i => items[i].ask !== false);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   pos = 0; tries = 0; lastKm = null; hot(''); clearTimeout(nextT); locked = false; queued = null; optsEl.hidden = false; showTarget();
 }
@@ -833,7 +858,7 @@ if (PLACE) {
     const t = current(); if (!t) return;
     start(); inp.value = ''; clearTimeout(pend);
     reveal(t);
-    hot(`That was ${t.name}`, 'bad', 'close'); if (!LEARN) animateTo(viewOn(t)); showTip(t.name);
+    hot(CURR ? `That was ${t.name} (${t.currency})` : `That was ${t.name}`, 'bad', 'close'); if (!LEARN) animateTo(viewOn(t)); showTip(t.name);
     next(); if (!inp.disabled) inp.focus();
   };
   quitBtn.onclick = () => { if (!over) { start(); finish(true); } };
@@ -844,7 +869,7 @@ if (PLACE) {
     if (over) return openResults();
     const t = current(); if (!t || locked) return;
     locked = true; start(); highlight(null); opts.find(x => x.it === t).b.classList.add('ok'); reveal(t); animateTo(viewOn(t));
-    hot(`Skipped: ${t.name} is the green flag`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
+    hot(CPICK ? `Skipped: ${t.name} uses the ${t.currency}` : `Skipped: ${t.name} is the green flag`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
   };
   quitBtn.onclick = () => { if (!over) { start(); finish(true); } };
   document.addEventListener('keydown', e => {

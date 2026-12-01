@@ -19,6 +19,8 @@ plain files.
 | Place it on the map | the six world regions + US states | same counts |
 | Flags | the world + the five regions (`world-flags.html`, `africa-flags.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Pick the flag | the world + the five regions (`world-flagpick.html`, `africa-flagpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
+| Currencies (name the country) | the world + 4 regions (`world-currency.html`, ...; Oceania skipped). Only currencies used by one country on that map are asked | 60 / 11 / 18 / 11 / 22 |
+| Pick the currency | the world + the five regions (`world-currpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Hot and cold | `world-hotcold.html` | find 1 mystery country out of 197 |
 
 `docs/index.html` is the home page, with a link to every quiz.

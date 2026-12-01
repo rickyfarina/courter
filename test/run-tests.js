@@ -14,6 +14,9 @@
 // countries, the Niger / Nigeria wait, Skip, Give up, Reset and that every flag image loads (see testFlagsPage).
 // The "pick the flag" pages (*-flagpick.html) are played by clicking the right one of 4 flag buttons each time, with checks
 // on the options (4 distinct, one correct), a wrong pick, Skip, Give up, Reset and the layout (see testFlagpickPage).
+// The "currencies" pages (*-currency.html) show a currency unit as text and you type its country; only units used by one
+// country on the map are asked (see testCurrencyPage). The "pick the currency" pages (*-currpick.html) are played like
+// pick the flag, with four text buttons (see testCurrpickPage).
 // The "hot and cold" page (world-hotcold.html) gets its own check too: every other country is typed as a guess
 // (counted, sorted by distance, band colour), then the hidden country wins; Reset and Give up are checked after.
 const fs = require('fs');
@@ -711,6 +714,232 @@ async function testFlagpickPage(page, file, fails) {
   return `${played} flags picked to ${fin}/${total}`;
 }
 
+// "Currencies" pages (*-currency.html): the prompt is a currency unit (text); type the country that uses it.
+async function testCurrencyPage(page, file, fails) {
+  const data = await page.evaluate(() => DATA);
+  const asked = data.quiz.filter(q => q.ask), notAsked = data.quiz.filter(q => !q.ask);
+  const total = asked.length, inp = page.locator('#inp'), dlg = page.locator('[role=dialog]');
+  const nameOf = id => data.quiz.find(q => q.id === id).name, unitOf = id => data.quiz.find(q => q.id === id).currencyUnit;
+  const score = async () => Number(await page.locator('#n').textContent());
+  const cur = () => page.evaluate(() => current() && current().id);
+  const st = id => page.evaluate(id => ({ found: byId[id].found, revealed: byId[id].revealed, cls: byId[id].el.getAttribute('class') }), id);
+  const status = async () => ((await page.locator('#hot').textContent()) || '').trim();
+  const clear = () => page.evaluate(() => { inp.value = ''; clearTimeout(pend); });
+  const force = async id => { await clear(); await page.evaluate(id => forceTarget(id), id); };
+  const type = async t => { await inp.click(); await page.keyboard.type(t); };
+  const norm = t => t.toLowerCase().replace(/[^a-z]/g, '');
+  const prefixOfOther = q => data.quiz.some(o => o !== q && [o.name, ...o.aliases].some(n => norm(n).startsWith(norm(q.name))));
+
+  // data: asked countries have a unit no other country on the page has; the total counts only them
+  const units = asked.map(q => q.currencyUnit);
+  if (new Set(units).size !== total) fails.push(`${file}: two asked countries share a currency unit`);
+  for (const q of asked) if (data.quiz.filter(o => o.currencyUnit === q.currencyUnit).length !== 1) fails.push(`${file}: ${q.name} is asked but its unit "${q.currencyUnit}" is shared with a country on the map`);
+  if (total < 5) fails.push(`${file}: only ${total} asked countries`);
+  if (await page.locator('#tot').textContent() !== String(total)) fails.push(`${file}: total shows ${await page.locator('#tot').textContent()}, expected ${total}`);
+  if (await page.evaluate(() => pool.length) !== total) fails.push(`${file}: pool size is not the asked count`);
+
+  // the prompt: small question + big unit, never the country's name
+  const first = await cur();
+  const pr = await page.evaluate(() => ({ b: document.querySelector('#ask b').textContent, bs: parseFloat(getComputedStyle(document.querySelector('#ask b')).fontSize), bw: getComputedStyle(document.querySelector('#ask b')).fontWeight, sp: document.querySelector('#ask span').textContent, imgs: document.querySelectorAll('#ask img').length, txt: document.getElementById('ask').innerText }));
+  if (pr.b !== unitOf(first)) fails.push(`${file}: prompt shows "${pr.b}", expected "${unitOf(first)}"`);
+  if (pr.bs < 24 || Number(pr.bw) < 600 || !/currency/i.test(pr.sp) || pr.imgs) fails.push(`${file}: prompt styling/label wrong (${pr.bs}px, ${pr.bw}, "${pr.sp}", ${pr.imgs} imgs)`);
+  for (const q of data.quiz) if ([q.name, ...q.aliases].some(n => norm(n).length > 3 && norm(pr.txt).includes(norm(n)))) fails.push(`${file}: prompt "${pr.txt}" contains the country ${q.name}`);
+  if (!(await page.evaluate(() => document.querySelector('#hot').getAttribute('aria-live') === 'polite'))) fails.push(`${file}: #hot is not aria-live polite`);
+  for (const id of ['give', 'quit', 'reset', 'inp']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) fails.push(`${file}: #${id} is under 44px tall`); }
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fails.push(`${file}: horizontal scroll`);
+
+  // (a) another asked country's full name does not count; an excluded country's name does not count either; Enter says "Not that one"
+  const t1 = first, other = asked.find(q => q.id !== t1 && !prefixOfOther(q));
+  await type(other.name); await page.waitForTimeout(1050);
+  if (await score() || (await st(other.id)).found || (await st(t1)).found) fails.push(`${file}: "${other.name}" counted while ${nameOf(t1)} was the target`);
+  await page.keyboard.press('Enter');
+  if (!(await page.evaluate(() => inp.classList.contains('bad')))) fails.push(`${file}: wrong country on Enter did not shake the input`);
+  if (await status() !== 'Not that one') fails.push(`${file}: wrong country status "${await status()}", expected "Not that one"`);
+  if (await score() || (await cur()) !== t1) fails.push(`${file}: wrong country on Enter changed the score or moved on`);
+  await clear();
+  const ex = notAsked.find(q => !prefixOfOther(q));
+  if (ex) {
+    await type(ex.name); await page.waitForTimeout(1050); await page.keyboard.press('Enter');
+    if (await score() || (await st(ex.id)).found || (await st(ex.id)).revealed) fails.push(`${file}: excluded country ${ex.name} counted`);
+    if (await status() !== 'Not that one') fails.push(`${file}: excluded country status "${await status()}"`);
+    await clear();
+  }
+
+  // (b) prefix delay (Niger / Nigeria style) when both are asked on this page
+  const pair = asked.flatMap(a => asked.filter(b => b !== a && norm(b.name).startsWith(norm(a.name))).map(b => [a, b]))[0];
+  if (pair) {
+    const [a] = pair;
+    await force(a.id); await type(a.name); await page.waitForTimeout(300);
+    if ((await st(a.id)).found) fails.push(`${file}: ${a.name} counted at once; it is a prefix of ${pair[1].name} and should wait`);
+    await page.waitForTimeout(900);
+    if (!(await st(a.id)).found) fails.push(`${file}: ${a.name} not counted after the ~900 ms wait`);
+    await page.evaluate(() => reset()); await force(a.id); await type(a.name); await page.keyboard.press('Enter');
+    if (!(await st(a.id)).found) fails.push(`${file}: Enter did not accept ${a.name} immediately`);
+  } // else: no asked country's name starts another asked one here (Niger shares the CFA franc, so is not asked in Africa)
+  await page.evaluate(() => reset());
+
+  // (c) Skip: a miss, red, status names the country and its currency, next prompt, focus kept
+  const t2 = await cur(), n2 = nameOf(t2), cur2 = data.quiz.find(q => q.id === t2).currency;
+  await inp.click(); await page.click('#give');
+  const sk = await st(t2);
+  if (!sk.revealed || !/\bmiss\b/.test(sk.cls) || sk.found) fails.push(`${file}: Skip did not mark ${n2} as missed (${sk.cls})`);
+  if (await score()) fails.push(`${file}: Skip scored`);
+  if (await status() !== `That was ${n2} (${cur2})`) fails.push(`${file}: Skip status "${await status()}"`);
+  if ((await cur()) === t2) fails.push(`${file}: Skip did not show the next currency`);
+  if (!(await page.evaluate(() => document.activeElement.id === 'inp'))) fails.push(`${file}: Skip took focus off the input`);
+  if ((await page.locator('#ask b').textContent()) !== unitOf(await cur())) fails.push(`${file}: prompt did not update after Skip`);
+  // a correct answer: green, glides, status, focus kept
+  const t3 = await cur();
+  await type(nameOf(t3)); await page.waitForFunction(() => Number(document.getElementById('n').textContent) === 1, null, { timeout: 1800 }).catch(() => {});
+  const ok = await st(t3);
+  if (!ok.found || !/\bfound\b/.test(ok.cls) || /\btarget\b/.test(ok.cls)) fails.push(`${file}: ${nameOf(t3)} did not turn green (${ok.cls})`);
+  if (!(await status()).includes(nameOf(t3)) || !(await page.evaluate(() => document.querySelector('#hot svg')))) fails.push(`${file}: correct-answer status "${await status()}" lacks the name or icon`);
+  if (!(await page.evaluate(() => document.activeElement.id === 'inp'))) fails.push(`${file}: correct answer took focus off the input`);
+  await page.waitForTimeout(400);
+  const inView = await page.evaluate(id => { const it = byId[id]; return it.cx > view.x && it.cx < view.x + view.w && it.cy > view.y && it.cy < view.y + view.h; }, t3);
+  if (!inView) fails.push(`${file}: map did not glide to ${nameOf(t3)}`);
+  // nothing is outlined in advance (that would give the answer away)
+  if (await page.evaluate(() => document.querySelectorAll('.c.target').length)) fails.push(`${file}: a country is outlined in advance`);
+
+  // Give up: only asked countries are marked and listed
+  await page.click('#quit');
+  const left = await page.evaluate(() => pool.filter(i => !i.found && !i.revealed).length);
+  const missed = await page.evaluate(() => items.filter(i => i.revealed).length);
+  if (left || missed !== total - 1) fails.push(`${file}: Give up left ${left} unmarked, ${missed} missed (expected ${total - 1})`);
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (!(await dlg.isVisible()) || (await page.locator('#res-miss-list li').count()) !== total - 1) fails.push(`${file}: Give up results card or missed list wrong`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => reset());
+  if (await score() || await page.locator('#list .chip').count() || await page.evaluate(() => items.some(i => i.found || i.revealed))) fails.push(`${file}: Reset did not clear the board`);
+
+  // full run: every asked country typed letter by letter, to 100%, results card, saved best
+  let typed = 0;
+  for (let i = 0; i < total; i++) {
+    const id = await cur();
+    if (!id) { fails.push(`${file}: ran out of currencies after ${i}`); break; }
+    if (!data.quiz.find(q => q.id === id).ask) { fails.push(`${file}: asked a country that is not in the asked set`); break; }
+    const before = await score();
+    await type(nameOf(id));
+    try { await page.waitForFunction(b => Number(document.getElementById('n').textContent) > b, before, { timeout: 1800 }); } catch { /* reported below */ }
+    await clear(); typed++;
+    if (!(await st(id)).found) { fails.push(`${file}: "${nameOf(id)}" did not light up when typed for ${unitOf(id)}`); break; }
+  }
+  const fin = await score(), done = (await page.locator('#done').textContent()) || '';
+  if (fin !== total || !done.startsWith(`All ${total} found`)) fails.push(`${file}: final score ${fin}/${total}, "${done}"`);
+  await dlg.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+  const txt = (await dlg.textContent()) || '';
+  if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
+  const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
+  if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  return `${typed} currencies typed to ${fin}/${total} (${notAsked.length} shared units not asked)`;
+}
+
+// "Pick the currency" pages (*-currpick.html): the page names a country, you pick its currency unit from 4 text buttons.
+async function testCurrpickPage(page, file, fails) {
+  const data = await page.evaluate(() => DATA);
+  const total = data.quiz.length, dlg = page.locator('[role=dialog]');
+  const q = id => data.quiz.find(x => x.id === id), nameOf = id => q(id).name;
+  const score = async () => Number(await page.locator('#n').textContent());
+  const cur = () => page.evaluate(() => current() && current().id);
+  const st = id => page.evaluate(id => ({ found: byId[id].found, revealed: byId[id].revealed, cls: byId[id].el.getAttribute('class') }), id);
+  const status = async () => ((await page.locator('#hot').textContent()) || '').trim();
+  const labels = () => page.$$eval('#opts button', bs => bs.map(b => b.textContent));
+  const btnCls = () => page.$$eval('#opts button', bs => bs.map(b => b.className));
+  const nextFrom = (id, ms) => page.waitForFunction(id => (current() && current().id) !== id, id, { timeout: ms }).then(() => true, () => false);
+  const rightIdx = async id => (await labels()).indexOf(q(id).currencyUnit);
+
+  const first = await cur();
+  const lay = await page.evaluate(() => ({
+    inp: getComputedStyle(inp).display, ask: document.getElementById('ask').innerText.replace(/\s+/g, ' ').trim(),
+    bs: [...document.querySelectorAll('#opts button')].map(b => { const r = b.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: r.width, h: r.height, right: r.right, over: b.scrollWidth > b.clientWidth + 1, label: b.getAttribute('aria-label') }; }),
+    live: document.querySelector('#hot').getAttribute('aria-live'), sw: document.documentElement.scrollWidth, iw: innerWidth,
+  }));
+  if (lay.inp !== 'none') fails.push(`${file}: the text input is visible`);
+  if (lay.ask !== `Currency of ${nameOf(first)}`) fails.push(`${file}: prompt is "${lay.ask}"`);
+  if (lay.bs.length !== 4) fails.push(`${file}: ${lay.bs.length} option buttons`);
+  lay.bs.forEach((b, i) => {
+    if (!new RegExp(`^Currency option ${i + 1}: `).test(b.label)) fails.push(`${file}: option ${i + 1} aria-label is "${b.label}"`);
+    if (b.h < 44) fails.push(`${file}: option ${i + 1} is ${b.h}px tall`);
+    if (b.right > lay.iw || b.over) fails.push(`${file}: option ${i + 1} does not fit the screen`);
+  });
+  if (lay.sw > lay.iw) fails.push(`${file}: horizontal scroll`);
+  if (new Set(lay.bs.map(b => b.x)).size !== 2 || new Set(lay.bs.map(b => b.y)).size !== 2) fails.push(`${file}: options are not a 2x2 grid`);
+  if (lay.live !== 'polite') fails.push(`${file}: #hot is not aria-live polite`);
+  for (const id of ['give', 'quit', 'reset']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) fails.push(`${file}: #${id} is under 44px tall`); }
+  const hlOk = await page.evaluate(id => byId[id].el.classList.contains('target') && document.querySelectorAll('.c.target').length === 1, first);
+  if (!hlOk) fails.push(`${file}: the named country is not the single highlighted one`);
+
+  // wrong pick: red on it, right one green, a miss, no score, status gives the right currency
+  const t1 = first, ri = await rightIdx(t1), wi = (ri + 1) % 4;
+  await page.click(`#opts button:nth-child(${wi + 1})`);
+  const cl = await btnCls();
+  if (!/\bno\b/.test(cl[wi]) || !/\bok\b/.test(cl[ri])) fails.push(`${file}: wrong pick states are ${cl.join(' | ')}`);
+  const w = await st(t1);
+  if (!w.revealed || !/\bmiss\b/.test(w.cls) || w.found || await score()) fails.push(`${file}: wrong pick did not count as a miss (${w.cls})`);
+  if (await status() !== `Wrong: ${nameOf(t1)} uses the ${q(t1).currency}`) fails.push(`${file}: wrong pick status "${await status()}"`);
+  await page.click(`#opts button:nth-child(${(wi + 2) % 4 + 1})`); await page.keyboard.press('1');
+  if (await score() || (await cur()) !== t1) fails.push(`${file}: input was not ignored while the answer showed`);
+  if (!(await nextFrom(t1, 2500))) fails.push(`${file}: no next question after a wrong pick`);
+
+  // Skip: a miss, correct button green, status names the currency
+  const t2 = await cur(), r2 = await rightIdx(t2);
+  await page.click('#give');
+  const sk = await st(t2);
+  if (!sk.revealed || !/\bmiss\b/.test(sk.cls) || sk.found || await score()) fails.push(`${file}: Skip did not mark ${nameOf(t2)} as missed (${sk.cls})`);
+  if (!/\bok\b/.test((await btnCls())[r2])) fails.push(`${file}: Skip did not show the right currency in green`);
+  if (!(await status()).includes(q(t2).currency)) fails.push(`${file}: Skip status "${await status()}" lacks the currency`);
+  if (!(await nextFrom(t2, 2500))) fails.push(`${file}: no next question after Skip`);
+
+  // correct pick: green, status is the full currency name
+  const t3 = await cur(), r3 = await rightIdx(t3);
+  await page.click(`#opts button:nth-child(${r3 + 1})`);
+  const ok = await st(t3), c3 = (await btnCls())[r3];
+  if (!/\bok\b/.test(c3) || !ok.found || !/\bfound\b/.test(ok.cls)) fails.push(`${file}: correct pick states "${c3}" / "${ok.cls}"`);
+  if (await score() !== 1) fails.push(`${file}: correct pick did not score`);
+  if (!(await status()).includes(q(t3).currency) || !(await page.evaluate(() => document.querySelector('#hot svg')))) fails.push(`${file}: correct status "${await status()}" lacks the currency or icon`);
+  if (!(await nextFrom(t3, 2000))) fails.push(`${file}: no next question after a correct pick`);
+
+  // Give up
+  await page.click('#quit');
+  const left = await page.evaluate(() => items.filter(i => !i.found && !i.revealed).length);
+  const missed = await page.evaluate(() => items.filter(i => i.revealed).length);
+  if (left || missed !== total - 1) fails.push(`${file}: Give up left ${left} unmarked, ${missed} missed (expected ${total - 1})`);
+  await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (!(await dlg.isVisible()) || (await page.locator('#res-miss-list li').count()) !== total - 1) fails.push(`${file}: Give up results card or missed list wrong`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => reset());
+  if (await score() || await page.locator('#list .chip').count() || await page.evaluate(() => items.some(i => i.found || i.revealed))) fails.push(`${file}: Reset did not clear the board`);
+  if ((await labels()).length !== 4 || !(await cur())) fails.push(`${file}: Reset did not show a new question`);
+
+  // full run: 4 distinct units with exactly one correct (world: same continent where it has 3 other distinct units); 100%
+  const unitsByReg = {};
+  if (data.conts) for (const x of data.quiz) (unitsByReg[x.reg] ||= new Set()).add(x.currencyUnit);
+  let played = 0;
+  for (let i = 0; i < total; i++) {
+    const id = await cur();
+    if (!id) { fails.push(`${file}: ran out of questions after ${i}`); break; }
+    const s = await labels(), ri = s.indexOf(q(id).currencyUnit);
+    if (new Set(s).size !== 4 || s.filter(x => x === q(id).currencyUnit).length !== 1 || ri < 0) { fails.push(`${file}: ${nameOf(id)} options are ${s.join(', ')}`); break; }
+    if (data.conts && unitsByReg[q(id).reg].size >= 4) {
+      const bad = s.filter(u => !unitsByReg[q(id).reg].has(u));
+      if (bad.length) { fails.push(`${file}: ${nameOf(id)} has distractors from another continent: ${bad.join(', ')}`); break; }
+    }
+    const before = await score();
+    if (i % 3 === 2) await page.keyboard.press(String(ri + 1)); else await page.click(`#opts button:nth-child(${ri + 1})`);
+    played++;
+    if (i < total - 1 && !(await nextFrom(id, 2000))) { fails.push(`${file}: stuck after ${nameOf(id)}`); break; }
+    if (await score() !== before + 1) { fails.push(`${file}: ${nameOf(id)} did not score`); break; }
+  }
+  await dlg.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  const fin = await score(), done = (await page.locator('#done').textContent()) || '';
+  if (fin !== total || !done.startsWith(`All ${total} found`)) fails.push(`${file}: final score ${fin}/${total}, "${done}"`);
+  const txt = (await dlg.textContent()) || '';
+  if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
+  const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
+  if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  return `${played} currencies picked to ${fin}/${total}`;
+}
+
 (async () => {
   const filters = process.argv.slice(2);
   if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
@@ -770,7 +999,7 @@ async function testFlagpickPage(page, file, fails) {
     let summary;
     try {
       const mode = await page.evaluate(() => DATA.mode);
-      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : await testTypingPage(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);
