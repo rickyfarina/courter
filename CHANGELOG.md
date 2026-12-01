@@ -21,6 +21,7 @@
 - The Daily challenge uses the date on your phone, so friends in other time zones switch puzzles at different times.
 - Daily streaks are saved only on one device. Playing on a different phone or browser starts a new streak.
 - In Borders, the text box shares its row with three buttons, so it's a bit narrow on a phone, as in Learn.
+- One automatic test of the Daily home card could read empty saved data when run alongside all the others, even though the page itself was fine. The test now re-opens the page once in that case. If it ever fails again, it's worth a closer look.
 - The Borders best score is just how many neighbours you found, and rounds have different totals. So a round with more neighbours makes a new best easier.
 
 ## 2026-12-01 (sixth run)

@@ -383,6 +383,9 @@ async function testDailyPage(browser, fails) {
   const resBest = page => page.locator('#res-best').textContent();
   const homeText = async (ctx, d) => {
     const hp = await ctx.newPage(); await hp.goto(home(d));
+    // A brand-new page can briefly see stale localStorage written by a page that just closed (seen only under the
+    // full test run). Re-open once if this page reads no daily data at all, so the check sees what was saved.
+    if (!(await hp.evaluate(() => localStorage.getItem('courter:daily:streak')))) { await hp.waitForTimeout(300); await hp.reload(); }
     const r = { today: (await hp.locator('#daily-today').textContent()).trim(), streak: (await hp.locator('#daily-streak').textContent()).trim() };
     await hp.close(); return r;
   };
