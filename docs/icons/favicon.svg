@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0d1117"/>
+  <!-- globe: ring, meridian ellipse and equator, all inside the central 80% -->
+  <g fill="none" stroke="#9d7bff" stroke-width="30" stroke-linecap="round">
+    <circle cx="256" cy="256" r="140"/>
+    <ellipse cx="256" cy="256" rx="62" ry="140" stroke-width="22"/>
+    <path d="M116 256H396" stroke-width="22"/>
+  </g>
+  <!-- pin marking a spot on the globe -->
+  <circle cx="352" cy="170" r="30" fill="#f5b942" stroke="#0d1117" stroke-width="12"/>
+</svg>
