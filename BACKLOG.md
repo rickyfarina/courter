@@ -55,9 +55,9 @@ The user can reorder or add items at any time.
 - [x] Portrait phones: the hint text under the map is now below the fold; consider a collapsible "How to play" line instead.
 - [x] (Already covered: the Daily challenge uses hot and cold rules.) Hot and cold: a "Daily" version with one seeded mystery country per day would tie in neatly with the Daily challenge item.
 - [x] Hot and cold: an optional hint after 10 guesses (for example the continent of the mystery country).
-- Hot and cold: the header is tall on phones because "Mystery country" takes its own row; it could share the row with the guess count.
-- Hot and cold: island countries never get "Borders it". Treating sea neighbours within ~150 km as close (or showing a direction arrow) would make island targets fairer.
-- Make the guess list on Hot and cold a proper list for screen readers (role="list" and announce each new guess's distance).
+- [x] Hot and cold: the header is tall on phones because "Mystery country" takes its own row; it could share the row with the guess count.
+- [x] (Done with a direction arrow on each guess.) Hot and cold: island countries never get "Borders it". Treating sea neighbours within ~150 km as close (or showing a direction arrow) would make island targets fairer.
+- [x] (Already in place: role="list" rows and the spoken distance.) Make the guess list on Hot and cold a proper list for screen readers (role="list" and announce each new guess's distance).
 - Flags: a "Flag → tap the map" version (the place-it mode with a flag instead of a name), as ROADMAP.md suggests.
 - Pick the flag: on short phones (iPhone SE) the header with four flag buttons is tall; a compact layout (flags in one row of four) could kick in below ~700 px of height.
 - Flags: a "tricky flags" practice set of look-alikes (Chad/Romania, Indonesia/Monaco, Ireland/Côte d'Ivoire, Netherlands/Luxembourg) shown side by side.
@@ -94,3 +94,6 @@ The user can reorder or add items at any time.
 - How to play: the panel could also list the accepted short forms for that page (USA, UK, Ivory Coast, ...), so players don't have to guess which aliases work.
 - Hot and cold: a second hint after 20 guesses (for example the first letter of the mystery country).
 - Daily: show "with hint" on the home card's Daily tile when today's puzzle was solved with the hint.
+- Hot and cold: the arrow follows the flat map, so near the Pacific edge (Fiji, Samoa, Tonga) it can point the long way round. Wrapping across the date line when that is shorter would fix it.
+- Hot and cold share text: add the arrow direction for each guess (plain characters such as ↗), so friends can see how you closed in.
+- Hot and cold: on phones under 360 px the word "Guesses" is hidden (only the number shows); a small "guesses" label under the number would keep it clear.

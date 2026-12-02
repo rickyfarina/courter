@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-02 (fourteenth run)
+
+**What changed**
+- **Hot and cold and the Daily challenge have a shorter header on phones.** The "Mystery country" box used to take a whole line of its own. It now sits on the same line as the guess count and the timer, and the colour bar that shows how close you are is a thin strip just under that line. That gives the map about one more line of room. On phones the box just says "Mystery", and once you use the hint, the hint ("Hint: it's in Africa") takes its place.
+- **Every guess now has an arrow pointing towards the mystery country.** It shows beside the distance in the list and after the message under the text box, for example "Cold — 9,340 km away →". This helps most when the mystery country is an island, which never gets "Borders it". Screen readers say the direction in words ("…, to the south-west"), and tapping a guess shows it too ("Costa Rica — 9,340 km east").
+- The "How to play" card for both games mentions the arrow.
+- New automatic tests check the new header (no sideways scrolling, the box sits in the stats line) and that every arrow points the right way, including after reopening the Daily.
+
+**What to try**
+- Open Hot and cold on your phone, make a few guesses and follow the arrows. After 10 guesses, tap Hint and see it replace "Mystery" in the box.
+
+**Known issues**
+- The arrow follows the flat map. Near the edge of the map in the Pacific (Fiji, Samoa, Tonga) it can point the long way round.
+- On very narrow phones (under 360 px wide) the word "Guesses" is hidden and only the number shows.
+
 ## 2026-12-02 (thirteenth run)
 
 **What changed**
