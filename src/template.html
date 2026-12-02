@@ -94,6 +94,12 @@
   .flags .row button, .learn .row button, .curr .row button { padding: 0 10px; font-size: 14px; }
   .flags #inp, .learn #inp, .curr #inp { padding-left: 10px; padding-right: 10px; }
   .flags .ask, .learn .ask, .curr .ask { display: flex; flex: 1 1 100%; justify-content: center; padding: var(--sp-2); }
+  /* narrow phones, input + Skip / Give up / Reset: the input gets its own full-width line, the three buttons share the next one.
+     The class is set once from the mode (never per question), so the header does not change height while playing. */
+  @media (max-width: 520px) {
+    .row.two #inp { flex: 1 1 100%; }
+    .row.two button { flex: 1 1 0; min-width: 0; min-height: 44px; }
+  }
   .flags .ask span, .flags .ask b, .flags .ask.fin img { display: none; }
   .flags .ask.fin b { display: block; }
   /* learn: the prompt is a plain question (the answer is never in it); the country is outlined on the map */
@@ -303,6 +309,7 @@ if (CURR) document.body.classList.add('curr');
 const BORD = DATA.mode === 'borders';   // "borders": name all the land neighbours of a country (learn skeleton: prompt line, typed answers, Skip / Give up)
 if (BORD) document.body.classList.add('learn', 'bord');
 const TYPED = FLAGS || LEARN || CURR;   // the typed-answer-for-the-current-target modes
+document.querySelector('.top .row').classList.toggle('two', FLAGS || LEARN || CURR || BORD);   // typed answer + three buttons (#give, #quit, #reset): two lines on narrow screens (CSS)
 const CPICK = DATA.mode === 'currpick';   // "pick the currency": like pick the flag, but the four choices are currency names
 const FPICK = DATA.mode === 'flagpick' || CPICK;   // "pick the flag": the page names a country and outlines it on the map; you pick its flag (or currency) from 4
 if (FPICK) document.body.classList.add('fpick');

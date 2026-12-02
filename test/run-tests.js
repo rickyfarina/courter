@@ -1664,6 +1664,50 @@ async function runAxe(page, label, fails) {
   for (const v of res) fails.push(`${label}: axe ${v.impact} ${v.id} (${v.help}): ${v.targets.slice(0, 4).join(' | ')}${v.targets.length > 4 ? ` (+${v.targets.length - 4} more)` : ''}`);
   return res.length;
 }
+// Narrow phones: typed modes with Skip / Give up / Reset put the input on its own full-width line and the three buttons on the next.
+async function testTwoRowHeader(browser, fails) {
+  const measure = page => page.evaluate(() => {
+    const r = e => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, w: b.width, h: b.height }; };
+    const btns = [...document.querySelectorAll('.top .row button')].filter(b => b.offsetParent).map(r);
+    return { inp: r(document.getElementById('inp')), btns, map: r(document.getElementById('mapcard')), sw: document.documentElement.scrollWidth, vh: window.innerHeight };
+  });
+  const run = async (viewport, file, fn) => {
+    const ctx = await browser.newContext(viewport);
+    const page = await ctx.newPage();
+    await page.goto('file://' + path.join(DOCS, file));
+    await page.waitForTimeout(300);
+    const m = await measure(page);
+    await ctx.close();
+    return fn(m);
+  };
+  const iphone = { ...devices['iPhone 14 Pro'] };
+  let n = 0;
+  for (const base of ['europe-learn', 'europe-flags', 'europe-currency', 'world-borders']) {
+    const file = base + '.html';
+    if (!fs.existsSync(path.join(DOCS, file))) { fails.push(`two-row: ${file} is missing`); continue; }
+    await run(iphone, file, m => {
+      n++;
+      if (m.btns.length !== 3) return fails.push(`${file}: expected 3 buttons next to the input, saw ${m.btns.length}`);
+      if (m.inp.w < 300) fails.push(`${file}: input is only ${Math.round(m.inp.w)} px wide`);
+      if (m.btns.some(b => Math.abs(b.top - m.btns[0].top) > 2)) fails.push(`${file}: buttons are not on one line`);
+      if (m.btns.some(b => b.h < 44)) fails.push(`${file}: a button is shorter than 44 px (${m.btns.map(b => Math.round(b.h))})`);
+      if (m.btns.some(b => b.top < m.inp.bottom - 1)) fails.push(`${file}: buttons are not below the input`);
+      if (Math.max(...m.btns.map(b => b.w)) - Math.min(...m.btns.map(b => b.w)) > 2) fails.push(`${file}: buttons are not equal width`);
+      if (m.sw > 393) fails.push(`${file}: page overflows horizontally (${m.sw})`);
+      if (m.map.bottom > m.vh) fails.push(`${file}: map card ends at ${Math.round(m.map.bottom)} below the ${m.vh} px viewport`);
+    });
+  }
+  await run(iphone, 'europe.html', m => {
+    n++;
+    if (m.btns.some(b => Math.abs(b.top - m.inp.top) > 12)) fails.push(`europe.html: input and buttons are no longer on one line`);
+  });
+  await run({ viewport: { width: 1280, height: 800 } }, 'europe-learn.html', m => {
+    n++;
+    if (m.btns.some(b => b.top >= m.inp.bottom - 1)) fails.push('europe-learn.html: desktop should keep the input and buttons on one row');
+  });
+  return `${n} header layouts (iPhone 14 Pro, desktop)`;
+}
+
 async function testA11y(browser, fails) {
   let n = 0;
   for (const theme of ['dark', 'light']) {
@@ -2015,7 +2059,7 @@ async function testPWA(browser, fails) {
 
   for (const f of ['index.html', 'europe.html']) if (!filters.length && fs.existsSync(path.join(DOCS, f))) await testTheme(context, f, fails);
 
-  for (const [word, name, fn] of [['pwa', 'installable + offline  ', testPWA], ['a11y', 'accessibility (axe)  ', testA11y], ['a11y', 'accessibility markup ', testA11yStructure], ['keyboard', 'keyboard play       ', testKeyboard]])
+  for (const [word, name, fn] of [['pwa', 'installable + offline  ', testPWA], ['layout', 'two-row header      ', testTwoRowHeader], ['a11y', 'accessibility (axe)  ', testA11y], ['a11y', 'accessibility markup ', testA11yStructure], ['keyboard', 'keyboard play       ', testKeyboard]])
     if (!filters.length || filters.some(w => word.includes(w) || w.includes(word) || (word === 'a11y' && /^(axe|access)/.test(w)))) {
       const t0 = Date.now(), before = fails.length;
       const r = await fn(browser, fails).catch(e => { fails.push(`${name.trim()}: crashed: ${e.message}`); return 'crashed'; });
