@@ -151,6 +151,11 @@
     border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
   @media (min-width: 700px) { .ask img { height: 108px; } }
   .place #inp, .fpick #inp { display: none; }
+  /* flag on the map: label + flag image in one header line; the country is never named in the prompt */
+  .fplace .ask { justify-content: center; padding: var(--sp-2) 12px; }
+  .fplace .ask b, .fplace .ask .hintbtn { display: none; }
+  .fplace .ask.fin b { display: block; }
+  .fplace .ask.fin span, .fplace .ask.fin img { display: none; }
   /* pick the flag: the prompt names the country (outlined on the map); four flag buttons answer it */
   .fpick .row { flex-wrap: wrap; }
   .fpick .row button { flex: 1; min-height: 44px; padding: 0 var(--sp-2); }
@@ -362,10 +367,12 @@ const NS = 'http://www.w3.org/2000/svg';
 const svg = document.getElementById('svg');
 const inp = document.getElementById('inp');
 const W = DATA.W, H = DATA.H;
-const PLACE = DATA.mode === 'place';   // "place it on the map": the page names a place, you tap it
+const FPLACE = DATA.mode === 'flagplace';   // "flag on the map": place it, but the prompt is a flag image instead of a name
+const PLACE = DATA.mode === 'place' || FPLACE;   // "place it on the map": the page names a place, you tap it
 const DAILY = DATA.mode === 'daily';   // "daily challenge": hot and cold with one seeded mystery country per day, locked once finished
 const HOT = DATA.mode === 'hotcold' || DAILY;   // "hot and cold": guess countries by name; each is coloured by distance to a hidden one
 if (PLACE) document.body.classList.add('place');
+if (FPLACE) document.body.classList.add('fplace');
 const FLAGS = DATA.mode === 'flags';   // "flags": the page shows a flag; you type its country (reuses the place-it skeleton below)
 if (HOT) document.body.classList.add('hotcold');
 if (FLAGS) document.body.classList.add('flags');
@@ -960,7 +967,8 @@ if (FPICK) askEl.querySelector('span').textContent = CPICK ? 'Currency of' : 'Wh
 if (CURR) askEl.querySelector('span').textContent = 'Which country uses this currency?';
 if (CPICK) optsEl.setAttribute('aria-label', 'Currency choices');
 if (LEARN) askEl.querySelector('span').textContent = `Which ${DATA.thing} is outlined?`;
-if (FLAGS) { flagImg = new Image(); flagImg.alt = 'Flag to identify'; flagImg.id = 'flag'; flagImg.decoding = 'async'; askEl.append(flagImg); }
+if (FPLACE) askEl.querySelector('span').textContent = 'Tap this flag\u2019s country';
+if (FLAGS || FPLACE) { flagImg = new Image(); flagImg.alt = FPLACE ? 'Flag to place' : 'Flag to identify'; flagImg.id = 'flag'; flagImg.decoding = 'async'; askEl.append(flagImg); }
 function current() { return over ? null : items[order[pos]] || null; }   // order holds indexes into items, pool members only
 const ICON = { check: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', close: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>', arrowUp: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', thermometer: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>', arrowRight: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg>' };
 // The status line. `sr` ({pre, post}) adds screen-reader-only words around the visible text, e.g. the running count.
@@ -1047,6 +1055,11 @@ function showTarget() {
     const n = items[order[pos + 1]]; if (n) { preload = new Image(); preload.src = n.flag; }
     return;
   }
+  if (FPLACE) {   // the prompt is the flag itself (never the country's name); the next flag is fetched ahead
+    askEl.classList.toggle('fin', !t); targetEl.textContent = ''; if (t) flagImg.src = t.flag;
+    const n = items[order[pos + 1]]; if (n) { preload = new Image(); preload.src = n.flag; }
+    return;
+  }
   targetEl.textContent = t ? t.name : '';
 }
 function placeReset() {
@@ -1108,7 +1121,7 @@ function guess(id, pt) {
 }
 function next() {
   pos++; tries = 0; lastKm = null;
-  if (pos >= order.length) { finish(); targetEl.textContent = 'Done'; } else showTarget();
+  if (pos >= order.length) { finish(); targetEl.textContent = 'Done'; if (FPLACE) askEl.classList.add('fin'); } else showTarget();
 }
 document.getElementById('give').textContent = PLACE || TYPED || FPICK || BORD || SIZE ? 'Skip' : 'Give up';
 if (PLACE) {
