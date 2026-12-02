@@ -49,10 +49,12 @@ These rules come from the original handoff and are kept on every page:
   red), Reset, progress bar, a list of what you found, and a shake when Enter
   doesn't match.
 
-**Look.** One dark "night ocean" theme: a slowly panning world map behind every
-page (it stays still if your phone is set to reduce motion), an amber accent,
-green for found and red for missed. On the home page each region is a card with a
-small map of it and buttons for its three quizzes. Wrong taps in "place it" mode
+**Look.** One dark "night ocean" theme with an amber accent, green for found and
+red for missed. The home page has a slowly spinning globe behind it; quiz pages
+have a slowly panning flat world map (both stay still if your phone is set to
+reduce motion). On the home page each region is a card with a small map of it and
+buttons for its three quizzes; tapping one makes the card grow to fill the screen,
+then the game opens. Wrong taps in "place it" mode
 are coloured by heat, from red (burning hot) to blue (cold). Every quiz page has
 an "All quizzes" link back to the home page. There is no help text under the maps.
 
