@@ -78,6 +78,10 @@
   .conts { display: flex; gap: var(--sp-2); overflow-x: auto; margin-top: 4px; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .conts::-webkit-scrollbar { display: none; }
   .conts .chip { flex: none; min-height: 44px; padding: 0 var(--sp-4); font-size: var(--fs-sm); font-family: inherit; color: var(--ink); cursor: pointer; }
+  .conts .chip .cc { margin-left: 2px; font-size: .85em; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .conts .chip .cc.done { color: var(--found-text); font-weight: 600; }
+  .conts .chip[aria-pressed="true"] .cc { color: var(--on-accent); opacity: .85; }
+  .conts .chip[aria-pressed="true"] .cc.done { color: var(--on-accent); opacity: 1; }
   .conts .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
   /* the row scrolls, so its focus ring is drawn inside the chip (an outside ring would be clipped) */
   .conts .chip:focus-visible { outline-offset: -3px; }
@@ -438,8 +442,9 @@ function render() {
 function applyView() { clampView(); if (!raf) raf = requestAnimationFrame(render); }
 // smooth animated zoom for buttons / double-tap / continent jumps
 let anim = 0;
+let animUntil = 0;   // time until which a programmatic glide (chip click, buttons) may still be running
 function animateTo(target, ms = 180) {
-  cancelAnimationFrame(anim);
+  cancelAnimationFrame(anim); animUntil = performance.now() + ms + 60;
   if (REDUCED) { view.x = target.x; view.y = target.y; view.w = target.w; applyView(); return; }   // reduced motion: jump, no glide
   const from = { ...view }, t0 = performance.now();
   const step = now => {
@@ -501,34 +506,65 @@ function contView(reg) {
   const w = Math.max(MINW, Math.min(W, Math.max(bw, bh / aspect)));
   return clampXY((x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w * aspect / 2, w);
 }
+let chipSync = () => {}, chipCounts = () => {}, syncT = 0;
 if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map frames each pair itself
   const row = document.getElementById('conts'); row.hidden = false;
-  const btns = {};
+  const btns = {}, ccs = {}, ctot = {};
+  // Per-continent found counters: only in modes with a progressive found set (not hot-and-cold, daily or borders).
+  const COUNTERS = !HOT && !BORD;
+  for (const it of pool) ctot[it.reg] = (ctot[it.reg] || 0) + 1;
+  chipCounts = () => {
+    if (!COUNTERS) return;
+    const f = {}; for (const it of pool) if (it.found) f[it.reg] = (f[it.reg] || 0) + 1;
+    for (const [reg, label] of CONTS) if (ccs[reg]) {
+      const n = f[reg] || 0, t = ctot[reg];
+      const txt = n + '/' + t; if (ccs[reg].textContent !== txt) ccs[reg].textContent = txt;
+      ccs[reg].classList.toggle('done', n === t);
+      btns[reg].setAttribute('aria-label', `${label} ${n}/${t}, ${n} of ${t} found`);
+    }
+  };
   const press = reg => { for (const k in btns) btns[k].setAttribute('aria-pressed', k === reg ? 'true' : 'false'); };
   for (const [reg, label] of CONTS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.dataset.reg = reg;
+    if (reg !== 'all' && COUNTERS && ctot[reg]) { b.append(' ', ccs[reg] = document.createElement('span')); ccs[reg].className = 'cc'; }
     b.setAttribute('aria-pressed', reg === 'all' ? 'true' : 'false'); btns[reg] = b; row.append(b);
     let hadFocus = false;
     b.addEventListener('pointerdown', e => { hadFocus = document.activeElement === inp; e.preventDefault(); });
     b.addEventListener('mousedown', e => e.preventDefault());       // keeps the text input (and the phone keyboard) focused
     b.addEventListener('click', () => {
-      press(reg); animateTo(contView(reg), 250);
+      clearTimeout(syncT); press(reg); animateTo(contView(reg), 250);
       if (hadFocus && !PLACE && !inp.disabled) inp.focus();
       hadFocus = false;
     });
   }
-  // dragging or zooming the map by hand leaves the chips unchanged except when it is the full view
-  document.getElementById('zfit').addEventListener('click', () => press('all'));
+  // after a hand pan/zoom settles, press the chip of the continent that fills the view (or none)
+  chipSync = () => {
+    clearTimeout(syncT);
+    syncT = setTimeout(() => {
+      if (performance.now() < animUntil) return;   // a chip click's own glide keeps its chip
+      if (view.w >= .9 * initialView().w) return press('all');
+      const vw = view.w, vh = view.w * aspect; let best = '', share = 0;
+      for (const [reg] of CONTS) if (reg !== 'all') {
+        const c = contView(reg), ch = c.w * aspect;
+        const ox = Math.min(view.x + vw, c.x + c.w) - Math.max(view.x, c.x), oy = Math.min(view.y + vh, c.y + ch) - Math.max(view.y, c.y);
+        const sh = ox > 0 && oy > 0 ? ox * oy / (vw * vh) : 0;
+        if (sh > share) { share = sh; best = reg; }
+      }
+      press(share >= .35 ? best : '');
+    }, 250);
+  };
+  document.getElementById('zfit').addEventListener('click', () => { clearTimeout(syncT); press('all'); });
+  chipCounts();
 }
 document.getElementById('zin').onclick = () => animateTo(zoomTarget(.5, view.x + view.w / 2, view.y + view.h / 2));
 document.getElementById('zout').onclick = () => animateTo(zoomTarget(2, view.x + view.w / 2, view.y + view.h / 2));
 document.getElementById('zfit').onclick = () => animateTo(initialView());
-svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); rect = null; const [px, py] = toSvg(e.clientX, e.clientY);
+svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); animUntil = 0; rect = null; chipSync(); const [px, py] = toSvg(e.clientX, e.clientY);
   zoomAt(Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0025)), px, py); }, { passive: false });
 
 const ptrs = new Map(); let moved = 0, lastDist = 0, lastMid = null, downTarget = null, lastTap = 0, lastTapXY = [0, 0];
 svg.addEventListener('pointerdown', e => {
-  cancelAnimationFrame(anim); rect = svg.getBoundingClientRect();
+  cancelAnimationFrame(anim); animUntil = 0; rect = svg.getBoundingClientRect();
   svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   moved = 0; downTarget = e.target; svg.classList.add('drag');
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; lastDist = Math.hypot(a[0] - b[0], a[1] - b[1]); lastMid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
@@ -557,6 +593,7 @@ function endPtr(e) {
   ptrs.delete(e.pointerId); lastDist = 0; lastMid = null;
   if (!ptrs.size) {
     svg.classList.remove('drag');
+    if (moved >= 12) chipSync();
     if (moved < 12 && downTarget) {
       const now = performance.now();
       if (!PLACE && now - lastTap < 320 && Math.hypot(e.clientX - lastTapXY[0], e.clientY - lastTapXY[1]) < 30) {   // double-tap zoom in
@@ -621,7 +658,7 @@ function ripple(it) {
 }
 function pulse(it) { it.el.classList.remove('flash'); void it.el.getBoundingClientRect(); it.el.classList.add('flash'); setTimeout(() => it.el.classList.remove('flash'), 500); ripple(it); }
 function markFound(it) {
-  it.found = true; count++; nEl.textContent = count; bar.style.width = (count / pool.length * 100) + '%';
+  it.found = true; count++; nEl.textContent = count; bar.style.width = (count / pool.length * 100) + '%'; chipCounts();
   it.el.classList.add('found'); pulse(it);
   if (it.ring) it.ring.classList.add('found');
   addLabel(it);
@@ -772,7 +809,7 @@ function reset() {
     if (it.ring) it.ring.setAttribute('class', 'ring');
     if (it.lbl) { it.lbl.remove(); it.lbl = null; }
   }
-  document.getElementById('zfit').click();
+  chipCounts(); document.getElementById('zfit').click();
   if (PLACE || TYPED || FPICK) placeReset(); else if (BORD) bordReset(); else if (SIZE) sizeReset(); else if (HOT) hotReset();
   if (!PLACE && !FPICK) inp.focus();
 }
