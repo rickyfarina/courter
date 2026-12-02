@@ -216,7 +216,11 @@ async function testPlacePage(page, file, fails) {
     for (const l of links) if (!fs.existsSync(path.join(DOCS, l))) fails.push(`index.html links to missing ${l}`);
     const pages = fs.readdirSync(DOCS).filter(f => f.endsWith('.html') && f !== 'index.html');
     for (const p of pages) if (!links.includes(p)) fails.push(`index.html has no link to ${p}`);
-    console.log(`index.html: ${links.length} links`);
+    // Tapping a quiz plays the "card grows to full screen" animation, then must open the game.
+    await page.locator('a[href="europe-capitals.html"]').tap();
+    try { await page.waitForURL(/europe-capitals\.html$/, { timeout: 3000 }); }
+    catch { fails.push('index.html: tapping Europe > Capitals did not open the quiz'); }
+    console.log(`index.html: ${links.length} links, tap-to-open checked`);
     await page.close();
   }
 
