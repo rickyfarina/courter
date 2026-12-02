@@ -1080,10 +1080,13 @@ function showTarget() {
 function twinRound() {
   const groups = {};
   items.forEach((it, i) => { if (it.grp !== undefined) (groups[it.grp] = groups[it.grp] || []).push(i); });
-  const left = Object.values(groups).map(g => shuf(g)), out = [];
-  while (out.length < DATA.round && left.some(g => g.length)) {
-    const live = left.filter(g => g.length), g = live[Math.floor(Math.random() * live.length)];
-    out.push(g.pop());
+  const left = Object.entries(groups).map(([g, m]) => ({ g, m: shuf(m), used: 0 })), out = [];
+  let prev = null;
+  while (out.length < DATA.round && left.some(x => x.m.length)) {
+    const live = left.filter(x => x.m.length), other = live.filter(x => x !== prev), cand = other.length ? other : live;   // never the previous question's group unless nothing else is left
+    const fresh = cand.filter(x => !x.used), from = fresh.length ? fresh : cand;   // every group is used once before any repeats
+    prev = from[Math.floor(Math.random() * from.length)];
+    prev.used++; out.push(prev.m.pop());
   }
   return out;
 }

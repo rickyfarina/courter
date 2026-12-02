@@ -1295,6 +1295,7 @@ async function testFlagtwinsPage(page, file, fails) {
       if (!grp || JSON.stringify([...s].sort()) !== JSON.stringify(want)) { fails.push(`${file}: ${t.name}: choices are ${s.map(x => byFlag[x].name).join(', ')}, expected the group ${grp && grp.join(', ')}`); break; }
       if (asked.includes(id)) { fails.push(`${file}: ${t.name} was asked twice in round ${round + 1}`); break; }
       asked.push(id);
+      if (asked.length > 1 && groupOf(q(asked[asked.length - 2]).name) === grp) { fails.push(`${file}: round ${round + 1}: ${t.name} follows a country from the same group`); break; }
       const ri = s.indexOf(t.flag), before = await score();
       if (i % 3 === 2) await page.keyboard.press(String(ri + 1)); else await page.click(`#opts button:nth-child(${ri + 1})`);
       played++;
