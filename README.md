@@ -21,7 +21,7 @@ plain files.
 | Flag on the map | the world + the five regions (`world-flagplace.html`, `africa-flagplace.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Pick the flag | the world + the five regions (`world-flagpick.html`, `africa-flagpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Currencies (name the country) | the world + 4 regions (`world-currency.html`, ...; Oceania skipped). Only currencies used by one country on that map are asked | 60 / 11 / 18 / 11 / 22 |
-| Pick the currency | the world + the five regions (`world-currpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
+| Pick the currency | the world + the five regions (`world-currpick.html`, ...); each of the four choices shows the unit name and its symbol (Forint / Ft) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Learn (name the outlined place) | the six world regions + US states (`world-learn.html`, `us-learn.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 / 50 |
 | Hot and cold | `world-hotcold.html` | find 1 mystery country out of 197 |
 | Borders (name the neighbours) | `world-borders.html` | rounds of 10 random countries with 2 or more land neighbours |

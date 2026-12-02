@@ -17,6 +17,7 @@
 //   currency       full English currency name as commonly written ('Hungarian forint', 'Euro', 'West African CFA franc')
 //   currencyUnit   short unit name without the country adjective, Title Case, used as a quiz prompt ('Forint', 'Dollar', 'CFA franc')
 //   currencyCode   ISO 4217 code ('HUF', 'EUR', 'XOF'); looked up from the CURRENCY_CODE table below
+//   currencySymbol common symbol or short Latin form ('Ft', '€', 'US$'); looked up from the CURRENCY_SYMBOL table below, shown on the "pick the currency" buttons
 //   area           total area in km2 (land + inland water), a number (Vatican City is 0.49); looked up from the AREA_POP table below
 //   pop            population, UN World Population Prospects 2024 mid-2024 estimate, an integer; looked up from the AREA_POP table below
 //
@@ -238,6 +239,28 @@ const CURRENCIES = {
   VUV: ['Vanuatu vatu', 'Vatu'],
 };
 
+// Symbol shown beside the unit name on the "pick the currency" buttons, keyed by ISO 4217 code. The common local
+// symbol where one exists (€, ¥, ₹, ₩...); otherwise the short Latin form people write (Br, Ar, Le, KSh...), never a
+// non-Latin script that the bundled font may not draw. Countries that share a unit name differ by prefix where common
+// (A$, C$, NZ$, US$...). Every code in CURRENCIES must have one (the build throws otherwise).
+const CURRENCY_SYMBOL = {
+  USD: 'US$', EUR: '€', XOF: 'CFA', XAF: 'FCFA', XCD: 'EC$', AUD: 'A$', CHF: 'Fr.', ARS: 'AR$', BSD: 'B$', BBD: 'Bds$',
+  BZD: 'BZ$', BOB: 'Bs.', BRL: 'R$', CAD: 'C$', CLP: 'CL$', COP: 'COL$', CRC: '₡', CUP: 'CU$', DOP: 'RD$', GTQ: 'Q',
+  GYD: 'G$', HTG: 'G', HNL: 'L', JMD: 'J$', MXN: 'Mex$', NIO: 'C$', PAB: 'B/.', PYG: '₲', PEN: 'S/', SRD: 'Sr$',
+  TTD: 'TT$', UYU: '$U', VES: 'Bs.S', DZD: 'DA', AOA: 'Kz', BWP: 'P', BIF: 'FBu', CVE: 'Esc', KMF: 'CF', CDF: 'FC',
+  DJF: 'Fdj', EGP: 'E£', ERN: 'Nfk', SZL: 'E', ETB: 'Br', GMD: 'D', GHS: '₵', GNF: 'FG', KES: 'KSh', LSL: 'L',
+  LRD: 'L$', LYD: 'LD', MGA: 'Ar', MWK: 'MK', MRU: 'UM', MUR: 'Rs', MAD: 'DH', MZN: 'MT', NAD: 'N$', NGN: '₦',
+  RWF: 'FRw', STN: 'Db', SCR: 'SR', SLE: 'Le', SOS: 'Sh', ZAR: 'R', SSP: 'SS£', SDG: 'SD£', TZS: 'TSh', TND: 'DT',
+  UGX: 'USh', ZMW: 'ZK', ZWG: 'ZiG', ALL: 'L', BYN: 'Br', BAM: 'KM', CZK: 'Kč', DKK: 'kr', HUF: 'Ft', ISK: 'kr',
+  MDL: 'L', MKD: 'den', NOK: 'kr', PLN: 'zł', RON: 'lei', RUB: '₽', RSD: 'din.', SEK: 'kr', UAH: '₴', GBP: '£',
+  AFN: 'Af', AMD: 'AMD', AZN: '₼', BHD: 'BD', BDT: 'Tk', BTN: 'Nu.', BND: 'BN$', KHR: '៛', CNY: '¥', GEL: '₾',
+  INR: '₹', IDR: 'Rp', IRR: 'IRR', IQD: 'ID', ILS: '₪', JPY: '¥', JOD: 'JD', KZT: '₸', KWD: 'KD', KGS: 'KGS',
+  LAK: '₭', LBP: 'L£', MYR: 'RM', MVR: 'Rf', MNT: '₮', MMK: 'K', NPR: 'Rs', KPW: '₩', OMR: 'RO', PKR: 'Rs',
+  PHP: '₱', QAR: 'QR', SAR: 'SR', SGD: 'S$', KRW: '₩', LKR: 'Rs', SYP: '£S', TWD: 'NT$', TJS: 'SM', THB: '฿',
+  TRY: '₺', TMT: 'm', AED: 'Dhs', UZS: 'soʻm', VND: '₫', YER: 'YR', FJD: 'FJ$', NZD: 'NZ$', PGK: 'K', WST: 'T',
+  SBD: 'SI$', TOP: 'T$', VUV: 'VT',
+};
+
 // Total area (km2, land + inland water) and population (UN World Population Prospects 2024, mid-2024 estimate), keyed by `id`:
 // id: [area, pop]. Used by the Size compare quiz. Sources, rounding and every judgement call (France, Denmark, Morocco,
 // Serbia/Kosovo, Palestine, Taiwan, Ukraine, Cyprus...) are in src/data/NOTES.md ("Area and population").
@@ -301,16 +324,20 @@ const AREA_POP = {
   '798': [26, 9646], '548': [12189, 334506],
 };
 
+for (const code of Object.keys(CURRENCIES)) if (!CURRENCY_SYMBOL[code]) throw new Error(`countries.js: no currency symbol for ${code}`);
+
 const C = (region, id, name, aliases, capital, capitalAliases) => {
   const iso2 = ISO2[id];
   if (!iso2) throw new Error(`countries.js: no iso2 code for ${name} (${id})`);
   const currencyCode = CURRENCY_CODE[id];
   if (!currencyCode || !CURRENCIES[currencyCode]) throw new Error(`countries.js: no currency for ${name} (${id})`);
   const [currency, currencyUnit] = CURRENCIES[currencyCode];
+  const currencySymbol = CURRENCY_SYMBOL[currencyCode];
+  if (!currencySymbol) throw new Error(`countries.js: no currency symbol for ${currencyCode} (${name})`);
   const ap = AREA_POP[id];
   if (!ap || !(ap[0] > 0) || !(ap[1] > 0)) throw new Error(`countries.js: no area / population for ${name} (${id})`);
   const [area, pop] = ap;
-  return { id, name, aliases: aliases || [], capital, capitalAliases: capitalAliases || [], region, iso2, flag: 'flags/' + iso2 + '.svg', currency, currencyUnit, currencyCode, area, pop };
+  return { id, name, aliases: aliases || [], capital, capitalAliases: capitalAliases || [], region, iso2, flag: 'flags/' + iso2 + '.svg', currency, currencyUnit, currencyCode, currencySymbol, area, pop };
 };
 
 const COUNTRIES = [

@@ -329,7 +329,7 @@ function pageMeta(key, mode) {
     title: `Pick the Currency: ${R.title}`,
     heading: `${R.title} \u2014 Pick the Currency`,
     placeholder: '', noun: 'currencies',
-    hint: `A country is named at the top and outlined on the map. Tap its currency from the four choices (or press 1 to 4). A wrong pick shows the right currency and counts as missed; Skip shows the right one and counts as missed; Give up ends the quiz. ${zoom} ${R.note || ''}`.trim(),
+    hint: `A country is named at the top and outlined on the map. Tap its currency from the four choices (or press 1 to 4); each shows the unit name and its symbol. A wrong pick shows the right currency and counts as missed; Skip shows the right one and counts as missed; Give up ends the quiz. ${zoom} ${R.note || ''}`.trim(),
   };
   if (mode === 'learn') return {
     file: isUS ? 'us-learn.html' : `${key}-learn.html`,
@@ -383,7 +383,7 @@ function buildPage(key, geo, entries, mode, dist) {
   for (const e of entries) unitCount[e.currencyUnit] = (unitCount[e.currencyUnit] || 0) + 1;
   const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'daily', 'flags', 'flagplace', 'flagpick', 'learn', 'currency', 'currpick', 'borders', ...SIZE_MODES].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagplace' || mode === 'flagpick' || SIZE_MODES.includes(mode) ? { flag: e.flag } : {}),
     ...(mode === 'sizearea' || mode === 'sizepop' ? { area: e.area, pop: e.pop } : {}),
-    ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currency' ? { ask: unitCount[e.currencyUnit] === 1 } : {}), ...(mode === 'borders' ? { nb: BORDERS[e.id] } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
+    ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currpick' ? { currencySymbol: e.currencySymbol } : {}), ...(mode === 'currency' ? { ask: unitCount[e.currencyUnit] === 1 } : {}), ...(mode === 'borders' ? { nb: BORDERS[e.id] } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
   const seen = {};

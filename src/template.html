@@ -152,7 +152,10 @@
   .opt img { display: block; height: 56px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--sp-1);
     border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); pointer-events: none; }
   @media (min-width: 700px) { .opt img { height: 72px; } }
-  .cpick .opt { min-height: 56px; padding: var(--sp-2); font-size: 17px; font-weight: 650; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+  .cpick .opt { min-height: 56px; padding: var(--sp-2); font-size: 17px; font-weight: 650; line-height: 1.2; text-align: center; overflow-wrap: anywhere; flex-direction: column; gap: 2px; }
+  .cpick .opt .nm { max-width: 100%; }
+  .cpick .opt .sym { max-width: 100%; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cpick .opt.ok .sym, .cpick .opt.no .sym { color: var(--ink); }
   /* short portrait phones (iPhone SE): the four flags share one row so the map keeps its room; currency pick and size compare keep their layout */
   @media (max-height: 700px) and (max-width: 699px) {
     .flagpick .opts:not([hidden]) { grid-template-columns: repeat(4, 1fr); gap: var(--sp-1); margin-top: var(--sp-1); }
@@ -974,7 +977,10 @@ const twins = (a, b) => { const x = a.flag.slice(6, 8), y = b.flag.slice(6, 8); 
 // What a choice button shows, and what makes two choices "the same": look-alike flags, or an equal currency unit (Dollar, Peso...).
 const clash = (a, b) => CPICK ? a.currencyUnit === b.currencyUnit : twins(a, b);
 function paintChoice(b, it) {
-  if (CPICK) { b.textContent = it.currencyUnit; return; }
+  if (CPICK) {   // unit name plus its symbol as a muted second line
+    const n = document.createElement('span'), s = document.createElement('span');
+    n.className = 'nm'; n.textContent = it.currencyUnit; s.className = 'sym'; s.textContent = it.currencySymbol; b.append(n, s); return;
+  }
   const im = new Image(); im.alt = ''; im.src = it.flag; b.append(im);
 }
 // The correct choice plus 3 distractors from other countries on this page (same continent first on the world page), shuffled.
@@ -997,7 +1003,7 @@ function showChoices(t) {
   const ch = queued && queued.t === t ? queued.ch : choicesFor(t), refocus = kbdInOpts();
   optsEl.textContent = ''; opts = [];
   ch.forEach((it, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-label', (CPICK ? 'Currency option ' : 'Flag option ') + (i + 1) + (CPICK ? ': ' + it.currencyUnit : ''));
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-label', (CPICK ? 'Currency option ' : 'Flag option ') + (i + 1) + (CPICK ? ': ' + it.currencyUnit + ', symbol ' + it.currencySymbol : ''));
     paintChoice(b, it); b.onclick = () => pick(i);
     optsEl.append(b); opts.push({ it, b });
   });
@@ -1017,9 +1023,9 @@ function pick(i) {
   locked = true; start(); highlight(null);
   const o = opts[i], right = opts.find(x => x.it === t);
   right.b.classList.add('ok');
-  if (o.it === t) { markFound(t); hot(CPICK ? `${t.name}: ${t.currency}` : t.name, 'good', 'check', 0, { post: `. Correct. ${count} of ${pool.length}.` }); nextT = setTimeout(advance, 600); return; }
+  if (o.it === t) { markFound(t); hot(CPICK ? `${t.name}: ${t.currency} (${t.currencySymbol})` : t.name, 'good', 'check', 0, { post: `. Correct. ${count} of ${pool.length}.` }); nextT = setTimeout(advance, 600); return; }
   o.b.classList.add('no'); reveal(t); animateTo(viewOn(t));
-  hot(CPICK ? `Wrong: ${t.name} uses the ${t.currency}` : `That was the flag of ${o.it.name}`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
+  hot(CPICK ? `Wrong: ${t.name} uses the ${t.currency} (${t.currencySymbol})` : `That was the flag of ${o.it.name}`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
 }
 function advance() { locked = false; next(); }
 function showTarget() {
@@ -1144,7 +1150,7 @@ if (PLACE) {
     if (over) return openResults();
     const t = current(); if (!t || locked) return;
     locked = true; start(); highlight(null); opts.find(x => x.it === t).b.classList.add('ok'); reveal(t); animateTo(viewOn(t));
-    hot(CPICK ? `Skipped: ${t.name} uses the ${t.currency}` : `Skipped: ${t.name} is the green flag`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
+    hot(CPICK ? `Skipped: ${t.name} uses the ${t.currency} (${t.currencySymbol})` : `Skipped: ${t.name} is the green flag`, 'bad', 'close'); nextT = setTimeout(advance, 1200);
   };
   quitBtn.onclick = () => { if (!over) { start(); finish(true); } };
   document.addEventListener('keydown', e => {

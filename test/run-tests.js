@@ -1357,7 +1357,8 @@ async function testCurrpickPage(page, file, fails) {
   const cur = () => page.evaluate(() => current() && current().id);
   const st = id => page.evaluate(id => ({ found: byId[id].found, revealed: byId[id].revealed, cls: byId[id].el.getAttribute('class') }), id);
   const status = async () => ((await page.locator('#hot').textContent()) || '').trim();
-  const labels = () => page.$$eval('#opts button', bs => bs.map(b => b.textContent));
+  const labels = () => page.$$eval('#opts button', bs => bs.map(b => b.querySelector('.nm').textContent));
+  const syms = () => page.$$eval('#opts button', bs => bs.map(b => b.querySelector('.sym').textContent));
   const btnCls = () => page.$$eval('#opts button', bs => bs.map(b => b.className));
   const nextFrom = (id, ms) => page.waitForFunction(id => (current() && current().id) !== id, id, { timeout: ms }).then(() => true, () => false);
   const rightIdx = async id => (await labels()).indexOf(q(id).currencyUnit);
@@ -1377,6 +1378,12 @@ async function testCurrpickPage(page, file, fails) {
     if (b.right > lay.iw || b.over) fails.push(`${file}: option ${i + 1} does not fit the screen`);
   });
   if (lay.sw > lay.iw) fails.push(`${file}: horizontal scroll`);
+  // each choice shows a non-empty symbol, and the right one is the target's own symbol (also in the accessible name)
+  {
+    const ss = await syms(), ls = await labels(), ri0 = ls.indexOf(q(first).currencyUnit);
+    ss.forEach((x, i) => { if (!x.trim()) fails.push(`${file}: option ${i + 1} has no symbol`); if (lay.bs[i].label !== `Currency option ${i + 1}: ${ls[i]}, symbol ${x}`) fails.push(`${file}: option ${i + 1} aria-label is "${lay.bs[i].label}"`); });
+    if (ri0 < 0 || ss[ri0] !== q(first).currencySymbol || !q(first).currencySymbol) fails.push(`${file}: right option's symbol is "${ss[ri0]}", expected "${q(first).currencySymbol}"`);
+  }
   if (new Set(lay.bs.map(b => b.x)).size !== 2 || new Set(lay.bs.map(b => b.y)).size !== 2) fails.push(`${file}: options are not a 2x2 grid`);
   if (lay.live !== 'polite') fails.push(`${file}: #hot is not aria-live polite`);
   for (const id of ['give', 'quit', 'reset']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) fails.push(`${file}: #${id} is under 44px tall`); }
@@ -1390,7 +1397,7 @@ async function testCurrpickPage(page, file, fails) {
   if (!/\bno\b/.test(cl[wi]) || !/\bok\b/.test(cl[ri])) fails.push(`${file}: wrong pick states are ${cl.join(' | ')}`);
   const w = await st(t1);
   if (!w.revealed || !/\bmiss\b/.test(w.cls) || w.found || await score()) fails.push(`${file}: wrong pick did not count as a miss (${w.cls})`);
-  if (await status() !== `Wrong: ${nameOf(t1)} uses the ${q(t1).currency}`) fails.push(`${file}: wrong pick status "${await status()}"`);
+  if (await status() !== `Wrong: ${nameOf(t1)} uses the ${q(t1).currency} (${q(t1).currencySymbol})`) fails.push(`${file}: wrong pick status "${await status()}"`);
   await page.click(`#opts button:nth-child(${(wi + 2) % 4 + 1})`); await page.keyboard.press('1');
   if (await score() || (await cur()) !== t1) fails.push(`${file}: input was not ignored while the answer showed`);
   if (!(await nextFrom(t1, 2500))) fails.push(`${file}: no next question after a wrong pick`);
