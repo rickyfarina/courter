@@ -164,7 +164,9 @@
   .fpick #quit { display: block; }
   .fpick .ask { display: flex; flex: 1 1 100%; }
   .fpick .ask span { white-space: nowrap; }
-  .fpick .ask b { white-space: normal; flex: 1; min-width: 0; }
+  .fpick .ask b { white-space: normal; flex: 0 1 auto; min-width: 0; }
+  .fpick .ask span.qm { margin-left: -8px; flex: 1; color: var(--ink); font-size: var(--fs-lg); font-weight: 650; }
+  .fpick .ask.fin span.qm { display: none; }
   .fpick .ask.fin span { display: none; }
   .opts { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
   .fpick .opts:not([hidden]) { display: grid; }
@@ -1013,8 +1015,12 @@ let order = [], pos = 0, tries = 0, lastKm = null;
 const hotEl = document.getElementById('hot'), targetEl = document.getElementById('target');
 const askEl = document.getElementById('ask'), quitBtn = document.getElementById('quit'), optsEl = document.getElementById('opts');
 let flagImg = null, preload = null;
-let nextT = 0, locked = false, opts = [], queued = null, hl = null, laidOut = false;   // pick the flag: pending advance, input lock, the 4 buttons, next question's choices, outlined country
-if (FPICK) askEl.querySelector('span').textContent = CPICK ? 'Currency of' : 'Which flag is';
+let nextT = 0, locked = false, opts = [], queued = null, hl = null, laidOut = false, autoFrame = false;   // pick the flag: pending advance, input lock, the 4 buttons, next question's choices, outlined country
+if (FPICK) {
+  askEl.querySelector('span').textContent = CPICK ? 'Currency of' : 'Which flag is';
+  const qm = document.createElement('span'); qm.className = 'qm'; qm.textContent = '?';   // sits after the name, outside #target (which holds only the country)
+  targetEl.after(qm);
+}
 const Q_CURR = 'Which country uses this currency?', codeEl = document.createElement('i');
 if (CURR) {
   askEl.querySelector('span').textContent = Q_CURR;
@@ -1086,7 +1092,7 @@ function reveal(t) {
 }
 function pick(i) {
   const t = current(); if (!t || locked || !opts[i]) return;
-  locked = true; start(); highlight(null);
+  autoFrame = false; locked = true; start(); highlight(null);
   const o = opts[i], right = opts.find(x => x.it === t);
   right.b.classList.add('ok');
   if (o.it === t) { markFound(t); hot(CPICK ? `${t.name}: ${t.currency} (${t.currencySymbol})` : t.name, 'good', 'check', 0, { post: `. Correct. ${count} of ${pool.length}.` }); nextT = setTimeout(advance, 600); return; }
@@ -1200,7 +1206,7 @@ function guess(id, pt) {
   hot(`${heat(d)}: about ${rounded.toLocaleString('en-US')} km off. Go ${dir.word}.${trend} (${MAX_TRIES - tries} ${MAX_TRIES - tries === 1 ? 'try' : 'tries'} left)`, 'bad', 'arrowUp', dir.i * 45);
 }
 function next() {
-  pos++; tries = 0; lastKm = null;
+  autoFrame = false; pos++; tries = 0; lastKm = null;
   if (pos >= order.length) { finish(); targetEl.textContent = 'Done'; if (FPLACE) askEl.classList.add('fin'); } else showTarget();
 }
 document.getElementById('give').textContent = PLACE || TYPED || FPICK || BORD || SIZE ? 'Skip' : 'Give up';
@@ -1823,6 +1829,35 @@ relayout(true);
 if (FPICK || LEARN) { laidOut = true; if (current()) animateTo(viewOn(current())); }
 if (BORD) { laidOut = true; if (bordCur()) animateTo(bordView(bordCur())); }
 if (SIZE) { laidOut = true; if (sizeCur()) animateTo(pairView(sizeCur().a, sizeCur().b)); }
+
+// First-question framing. The glide above is computed against the layout of this moment, but the header (and so the
+// map's height and position) can still change once the webfont arrives. Until the user touches the map, presses a key
+// or answers, re-frame the current target whenever the map's size changes (fonts ready, ResizeObserver, resize).
+autoFrame = FPICK || LEARN || BORD || SIZE; let frameKey = '';
+const frameOf = () => {
+  if (FPICK || LEARN) return current() && viewOn(current());
+  if (BORD) return bordCur() && bordView(bordCur());
+  if (SIZE) return sizeCur() && pairView(sizeCur().a, sizeCur().b);
+  return null;
+};
+const layoutKey = () => svg.clientWidth + 'x' + svg.clientHeight + '/' + document.querySelector('.top').offsetHeight + '/' + window.innerHeight;
+function reframe() {
+  if (!autoFrame) return;
+  fitSize(); rect = null;
+  const key = layoutKey() + '/' + aspect.toFixed(4);
+  if (key === frameKey) return;   // nothing moved: no jump
+  frameKey = key;
+  relayout(false);
+  const v = frameOf(); if (v) animateTo(v);
+}
+if (autoFrame) {
+  frameKey = layoutKey() + '/' + aspect.toFixed(4);
+  const stop = () => { autoFrame = false; };
+  for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, stop, { capture: true, passive: true });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(reframe);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(reframe).observe(document.querySelector('.top'));
+  window.addEventListener('resize', () => requestAnimationFrame(() => requestAnimationFrame(reframe)));
+}
 if (!PLACE && !FPICK) inp.focus();
 </script>
 <script>(function () {
