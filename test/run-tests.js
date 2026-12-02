@@ -149,6 +149,53 @@ async function testResults(browser, file, fails) {
   await context.close();
 }
 
+// Per-continent breakdown on the results card + share squares: world pages with found counters only.
+async function testContBreakdown(browser, file, fails) {
+  const context = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+  const page = await context.newPage();
+  const mine = [], errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { const loc = m.location().url || ''; if (m.type() === 'error' && !FONT_HOST.test(loc) && !(/Failed to load resource/.test(m.text()) && !loc.startsWith('file:'))) errors.push('console: ' + m.text()); });
+  await page.goto('file://' + path.join(DOCS, file));
+  const dlg = page.locator('[role=dialog]');
+  const counters = await page.evaluate(() => !!DATA.conts && !['hotcold', 'borders'].includes(DATA.mode) && !/^size/.test(DATA.mode || ''));
+  if (counters) {
+    const tot = await page.evaluate(() => ({ eu: items.filter(i => i.reg === 'europe').length, af: items.filter(i => i.reg === 'africa').length }));
+    await page.evaluate(() => { start(); items.filter(i => i.reg === 'europe').slice(0, 20).forEach(markFound); items.filter(i => i.reg === 'africa').slice(0, 5).forEach(markFound); });
+    await page.click('#give, #quit >> visible=true');
+    await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    const bd = page.locator('#res-conts');
+    if (!(await bd.isVisible())) mine.push('breakdown not visible on the results card');
+    const rows = await page.$$eval('#res-conts-list li', ls => ls.map(l => ({ label: l.getAttribute('aria-label'), txt: l.textContent, done: l.classList.contains('done'), h: l.getBoundingClientRect().height })));
+    if (rows.length !== 5) mine.push(`breakdown has ${rows.length} rows, want 5 (no "All")`);
+    const eu = rows.find(r => /^Europe /.test(r.label || '')), af = rows.find(r => /^Africa /.test(r.label || ''));
+    if (!eu || eu.label !== `Europe 20 of ${tot.eu}` || !eu.txt.includes(`20/${tot.eu}`)) mine.push('Europe row wrong: ' + JSON.stringify(eu));
+    if (!af || af.label !== `Africa 5 of ${tot.af}` || !af.txt.includes(`5/${tot.af}`)) mine.push('Africa row wrong: ' + JSON.stringify(af));
+    if (rows.some(r => r.done)) mine.push('a row is marked done with an incomplete quiz');
+    if (await page.evaluate(() => { const c = document.querySelector('.rescard'); return c.scrollWidth > c.clientWidth; })) mine.push('results card overflows horizontally at phone width');
+    const share = await page.evaluate(() => shareText());
+    const sq = (n, t) => { const k = Math.round(n / t * 10); return '\uD83D\uDFE9'.repeat(k) + '\u2B1C'.repeat(10 - k); };
+    if (!share.includes(`Europe ${sq(20, tot.eu)} 20/${tot.eu}\n`)) mine.push('share text lacks the Europe line: ' + JSON.stringify(share));
+    if (!share.includes(`Africa ${sq(5, tot.af)} 5/${tot.af}\n`)) mine.push('share text lacks the Africa line: ' + JSON.stringify(share));
+    if (!/^Courter .*\n\d+\/\d+ in /.test(share)) mine.push('share text lost its heading/score line');
+    // a full continent is marked done
+    await page.click('#res-again');
+    await page.evaluate(() => { start(); items.filter(i => i.reg === 'oceania').forEach(markFound); });
+    await page.click('#give, #quit >> visible=true');
+    await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    if (!(await page.$$eval('#res-conts-list li', ls => ls.filter(l => l.classList.contains('done')).map(l => l.getAttribute('aria-label')).join()) ).startsWith('Oceania 14 of 14')) mine.push('Oceania row not marked done at 14/14');
+  } else {
+    await page.evaluate(() => { start && start(); });
+    await page.click('#give, #quit >> visible=true');
+    await dlg.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    if (await page.locator('#res-conts').isVisible()) mine.push('breakdown visible where it should be hidden');
+  }
+  for (const e of errors) mine.push(e);
+  fails.push(...mine.map(m => `${file} breakdown: ${m}`));
+  console.log(`${mine.length ? 'FAIL' : 'PASS'}  continent breakdown + share squares on ${file}`);
+  await context.close();
+}
+
 // Previous-best line and the perfect-run pulse on the results card (africa.html: fast runs through the page's own functions).
 async function testResultsPrevBest(browser, file, fails) {
   const context = await browser.newContext({ ...devices['iPhone 14 Pro'] });
@@ -2068,6 +2115,8 @@ async function testPWA(browser, fails) {
 
   for (const f of ['africa.html', 'africa-place.html'])
     if (fs.existsSync(path.join(DOCS, f)) && (!filters.length || filters.some(w => f.includes(w)))) await testResults(browser, f, fails);
+  for (const f of ['world.html', 'world-capitals.html', 'europe.html', 'world-hotcold.html', 'world-borders.html'])
+    if (fs.existsSync(path.join(DOCS, f)) && (!filters.length || filters.some(w => f.includes(w)))) await testContBreakdown(browser, f, fails);
   if (fs.existsSync(path.join(DOCS, 'africa.html')) && (!filters.length || filters.some(w => 'africa.html'.includes(w)))) await testResultsPrevBest(browser, 'africa.html', fails);
 
   // Test several pages at once; each page waits a lot (prefix delays), so this saves time.
