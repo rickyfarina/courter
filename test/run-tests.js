@@ -221,6 +221,10 @@ async function testTypingPage(page, file, fails) {
     await typeAndWait(q.name, q.id);
     if (!(await isFound(q.id))) fails.push(`${file}: "${q.name}" did not light up ${q.place || q.name}`);
   }
+  if (await page.evaluate(() => !!DATA.conts)) {
+    const cs = await chipState(page);
+    for (const c of cs) if (c.cc) { const [a, b] = c.cc.split('/'); if (a !== b) fails.push(`${file}: ${c.reg} counter ${c.cc} not complete after typing everything`); }
+  }
   const score = Number(await page.locator('#n').textContent());
   const done = (await page.locator('#done').textContent()) || '';
   if (score !== total || !done.startsWith(`All ${total} found`)) fails.push(`${file}: score ${score}/${total}, finish message "${done}"`);
@@ -339,6 +343,69 @@ async function testZoom(page, file, fails) {
   const dt = Math.hypot(after[0] - x, after[1] - y), zoomed = await page.evaluate(w0 => w0 / view.w, await page.evaluate(() => W / 3));
   if (dt > 2 || zoomed < 1.2) fails.push(`${file}: double-tap moved the tapped point ${dt.toFixed(1)}px (zoom x${zoomed.toFixed(2)})`);
   return `, zoom checked`;
+}
+
+// Continent chips (world pages): counters, aria-labels, and chips following a hand pan.
+const chipState = page => page.evaluate(() => [...document.querySelectorAll('#conts .chip')].map(b => ({
+  reg: b.dataset.reg, cc: (b.querySelector('.cc') || {}).textContent || '', aria: b.getAttribute('aria-label') || '', on: b.getAttribute('aria-pressed') === 'true', h: b.getBoundingClientRect().height })));
+// Fresh page: sum of the continent totals must equal the page's own #tot (counters only exist in progressive modes).
+async function testChipTotals(page, file, fails) {
+  const mode = await page.evaluate(() => DATA.mode);
+  if (['hotcold', 'daily', 'borders', 'sizearea', 'sizepop'].includes(mode)) {
+    if ((await chipState(page)).some(c => c.cc)) fails.push(`${file}: continent counters must not show in ${mode} mode`);
+    return;
+  }
+  const chips = await chipState(page);
+  const sum = chips.reduce((a, c) => a + (c.cc ? Number(c.cc.split('/')[1]) : 0), 0);
+  const tot = Number(await page.locator('#tot').textContent());
+  if (sum !== tot) fails.push(`${file}: continent totals add up to ${sum}, page total is ${tot}`);
+  if (chips.some(c => c.reg !== 'all' && c.cc && c.cc !== '0/' + c.cc.split('/')[1])) fails.push(`${file}: counters not 0 on a fresh page`);
+}
+async function testWorldChips(page, file, fails) {
+  const want = { europe: 45, africa: 54, western: 35, asia: 49, oceania: 14 };
+  const check = async (reg, n, label) => {
+    const c = (await chipState(page)).find(x => x.reg === reg);
+    if (!c || c.cc !== `${n}/${want[reg]}` || !c.aria.includes(`${n} of ${want[reg]}`)) fails.push(`${file}: ${label}: ${reg} chip reads "${c && c.cc}" / "${c && c.aria}", want ${n}/${want[reg]}`);
+  };
+  const chips = await chipState(page);
+  for (const reg in want) await check(reg, 0, 'fresh');
+  if (chips.find(c => c.reg === 'all').cc) fails.push(`${file}: "All" chip has a counter`);
+  if (chips.some(c => c.h < 44)) fails.push(`${file}: a continent chip is shorter than 44 px`);
+  await page.locator('#inp').click(); await page.keyboard.type('France');
+  await page.waitForFunction(() => byId.france ? byId.france.found : items.some(i => i.name === 'France' && i.found), null, { timeout: 2000 }).catch(() => {});
+  await check('europe', 1, 'after France');
+  await page.evaluate(() => reset()); await page.waitForTimeout(400);
+  await check('europe', 0, 'after reset');
+  // pan by hand: press Africa, drag a little, the chip of the continent in view stays/gets pressed
+  const pressedReg = async () => (await chipState(page)).filter(c => c.on).map(c => c.reg).join(',');
+  await page.locator('#svg').scrollIntoViewIfNeeded();
+  await page.locator('#conts .chip[data-reg="africa"]').click(); await page.waitForTimeout(500);
+  if (await pressedReg() !== 'africa') fails.push(`${file}: Africa chip not pressed after click (${await pressedReg()})`);
+  const box = await page.locator('#svg').boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  // drag east/north so Asia comes into view
+  await page.mouse.move(cx, cy); await page.mouse.down();
+  for (let i = 1; i <= 20; i++) await page.mouse.move(cx - i * (box.width * 0.9 / 20), cy + i * 2);
+  await page.mouse.up();
+  await page.evaluate(() => document.getElementById('inp').focus());   // focus set after the gesture: the sync must not take it away
+  const before = await page.evaluate(() => ({ ...view }));
+  await page.waitForTimeout(500);
+  const after = await page.evaluate(() => ({ ...view, focus: document.activeElement && document.activeElement.id }));
+  if (Math.abs(before.x - after.x) > 1e-6 || Math.abs(before.w - after.w) > 1e-6) fails.push(`${file}: chip sync moved the map`);
+  const reg = await pressedReg();
+  if (reg !== 'asia') fails.push(`${file}: after dragging east from Africa the pressed chip is "${reg}", want asia`);
+  if (after.focus !== 'inp') fails.push(`${file}: chip sync stole focus from the text input`);
+  // drag back west: Africa again
+  await page.locator('#conts .chip[data-reg="europe"]').click(); await page.waitForTimeout(500);
+  if (await pressedReg() !== 'europe') fails.push(`${file}: Europe chip not pressed after click`);
+  await page.locator('#zfit').click(); await page.waitForTimeout(500);
+  if (await pressedReg() !== 'all') fails.push(`${file}: "All" not pressed after the fit button (${await pressedReg()})`);
+  // wheel zoom far in on the empty ocean presses nothing or a continent, never throws; zooming out fully presses All
+  await page.mouse.move(cx, cy); await page.mouse.wheel(0, -1500); await page.waitForTimeout(500);
+  await page.mouse.wheel(0, 3000); await page.waitForTimeout(500);
+  if (await pressedReg() !== 'all') fails.push(`${file}: "All" not pressed after wheel zooming back out (${await pressedReg()})`);
+  await page.evaluate(() => reset());
+  return ', continent chips checked';
 }
 
 async function testPlacePage(page, file, fails) {
@@ -1906,8 +1973,14 @@ async function testPWA(browser, fails) {
     cp.on('pageerror', e => cerrs.push(e.message));
     const contUrl = 'file://' + path.join(DOCS, 'index.html');
     await cp.goto(contUrl);
+    await cp.waitForLoadState('load');
+    await cp.waitForTimeout(300);   // let the page script run; the row is hidden until records exist
     if (await cp.locator('#cont').isVisible()) fails.push('index.html: Continue row visible with no records');
-    await cp.evaluate(() => {
+    for (const e of cerrs) fails.push('index.html: ' + e);
+    await cc.close();
+    // seeded run: a fresh context whose init script writes the records before the page script runs
+    const sc = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+    await sc.addInitScript(() => {
       const ago = d => new Date(Date.now() - d * 864e5).toISOString();
       localStorage.setItem('courter:best:africa', JSON.stringify({ best: 5, total: 54, bestTime: null, plays: 1, last: ago(5) }));
       localStorage.setItem('courter:best:europe', JSON.stringify({ best: 5, total: 45, bestTime: null, plays: 1, last: ago(1) }));
@@ -1915,18 +1988,21 @@ async function testPWA(browser, fails) {
       localStorage.setItem('courter:best:oceania', JSON.stringify({ best: 1, total: 14, last: 'garbage' }));
       localStorage.setItem('courter:best:world', '42');
     });
-    await cp.reload();
-    const cont = cp.locator('#cont');
-    if (!(await cont.isVisible())) fails.push('index.html: Continue row hidden despite records');
-    else {
+    const sp = await sc.newPage(), serrs = [];
+    sp.on('pageerror', e => serrs.push(e.message));
+    await sp.goto(contUrl);
+    const cont = sp.locator('#cont');
+    const shown = await cont.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
+    if (!shown) fails.push('index.html: Continue row hidden despite records');
+    if (shown) {
       if ((await cont.getAttribute('href')) !== 'europe.html') fails.push(`index.html: Continue should link to europe.html, got ${await cont.getAttribute('href')}`);
       const ct = ((await cont.textContent()) || '').replace(/\s+/g, ' ');
       if (!/Play again: Countries/.test(ct) || !/Europe/.test(ct) || !/yesterday/.test(ct)) fails.push(`index.html: Continue text wrong: "${ct}"`);
       const bb = await cont.boundingBox();
       if (bb.height < 48 || bb.width < 300) fails.push(`index.html: Continue row is ${bb.width}x${bb.height}`);
     }
-    for (const e of cerrs) fails.push('index.html: ' + e);
-    await cc.close();
+    for (const e of serrs) fails.push('index.html: ' + e);
+    await sc.close();
     for (const e of berrs) fails.push('index.html: ' + e);
   }
 
@@ -1964,7 +2040,10 @@ async function testPWA(browser, fails) {
     let summary;
     try {
       const mode = await page.evaluate(() => DATA.mode);
+      if (await page.evaluate(() => !!DATA.conts)) await testChipTotals(page, file, mine);
+      const chipSummary = file === 'world.html' ? await testWorldChips(page, file, mine) : '';
       summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'sizearea' || mode === 'sizepop' ? await testSizePage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary += chipSummary;
       if (mode !== 'place' && summary && ZOOM_PAGES.includes(file) && !['hotcold','flags','flagpick','currency','currpick','sizearea','sizepop','learn','borders'].includes(mode)) summary += await testZoom(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
