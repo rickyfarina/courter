@@ -31,6 +31,29 @@ function entriesFor(key) {
 }
 
 // ---------- step 1+2: map shapes -> projected SVG paths ----------
+// The projection for a country region, fitted to width W. Returns the map height too.
+function regionProjection(R, W) {
+  let corners, proj;
+  if (R.proj === 'conic') {
+    const pts = [];
+    for (let lo = R.extent[0][0]; lo <= R.extent[1][0]; lo += 2.5)
+      for (let la = R.extent[0][1]; la <= R.extent[1][1]; la += 2) pts.push([lo, la]);
+    corners = { type: 'MultiPoint', coordinates: pts };
+    proj = d3.geoConicConformal().rotate([-12, 0]).center([0, 52]).parallels([35, 65]).fitWidth(W, corners);
+  } else if (R.proj === 'equalearth') {
+    const pts = [];
+    for (let lo = R.extent[0][0]; lo <= R.extent[1][0]; lo += 10)
+      for (let la = R.extent[0][1]; la <= R.extent[1][1]; la += 6) pts.push([lo, la]);
+    corners = { type: 'MultiPoint', coordinates: pts };
+    proj = d3.geoEqualEarth().fitWidth(W, corners);
+  } else {
+    corners = { type: 'MultiPoint', coordinates: R.extent };
+    proj = d3.geoMercator().rotate([R.rotate || 0, 0]).fitWidth(W, corners);
+  }
+  const H = Math.ceil(d3.geoPath(proj).bounds(corners)[1][1]);
+  return { proj, H };
+}
+
 function countryGeometry(R, ids) {
   const quizIds = new Set(ids);
   const topo = readJson('world-atlas/countries-' + (R.res || '50m') + '.json');
@@ -67,25 +90,7 @@ function countryGeometry(R, ids) {
     kept.push({ id: fid, geom: { type: 'MultiPolygon', coordinates: keep } });
   }
 
-  const W = 800;
-  let corners, proj;
-  if (R.proj === 'conic') {
-    const pts = [];
-    for (let lo = R.extent[0][0]; lo <= R.extent[1][0]; lo += 2.5)
-      for (let la = R.extent[0][1]; la <= R.extent[1][1]; la += 2) pts.push([lo, la]);
-    corners = { type: 'MultiPoint', coordinates: pts };
-    proj = d3.geoConicConformal().rotate([-12, 0]).center([0, 52]).parallels([35, 65]).fitWidth(W, corners);
-  } else if (R.proj === 'equalearth') {
-    const pts = [];
-    for (let lo = R.extent[0][0]; lo <= R.extent[1][0]; lo += 10)
-      for (let la = R.extent[0][1]; la <= R.extent[1][1]; la += 6) pts.push([lo, la]);
-    corners = { type: 'MultiPoint', coordinates: pts };
-    proj = d3.geoEqualEarth().fitWidth(W, corners);
-  } else {
-    corners = { type: 'MultiPoint', coordinates: R.extent };
-    proj = d3.geoMercator().rotate([R.rotate || 0, 0]).fitWidth(W, corners);
-  }
-  const H = Math.ceil(d3.geoPath(proj).bounds(corners)[1][1]);
+  const W = 800, { proj, H } = regionProjection(R, W);
   proj.clipExtent([[0, 0], [W, H]]);
   return finishGeometry(kept, quizIds, proj, W, H);
 }
@@ -178,27 +183,23 @@ const MODES = {
 function pageMeta(key, mode) {
   const R = REGIONS[key], isUS = key === 'us';
   const thing = isUS ? 'state' : 'country';
-  const zoom = `Drag to pan; pinch, double-tap or use + / − to ${R.tapHint}.`;
   if (mode === 'names') return {
     file: isUS ? 'us-states.html' : `${key}.html`,
     title: isUS ? 'US States Map Quiz' : `${R.title} Map Quiz`,
     heading: isUS ? 'United States — States' : `${R.title} — Countries`,
     placeholder: `Type a ${thing}…`, noun: isUS ? 'states' : 'countries',
-    hint: `${isUS ? 'States' : 'Countries'} light up as you type them. ${zoom} Full names are required${isUS ? '' : ' (St. is fine for Saint)'}. ${R.note || ''}`.trim(),
   };
   if (mode === 'capitals') return {
     file: isUS ? 'us-capitals.html' : `${key}-capitals.html`,
     title: isUS ? 'US State Capitals Map Quiz' : `${R.title} Capitals Map Quiz`,
     heading: isUS ? 'United States — State Capitals' : `${R.title} — Capitals`,
     placeholder: 'Type a capital…', noun: 'capitals',
-    hint: `Type a capital city and its ${thing} lights up. ${zoom} Full names are required (St. is fine for Saint). ${isUS ? '' : 'Where a country has more than one capital, any of them counts. '}${R.note || ''}`.trim(),
   };
   if (mode === 'place') return {
     file: isUS ? 'us-place.html' : `${key}-place.html`,
     title: isUS ? 'Place the US States' : `Place the Countries: ${R.title}`,
     heading: isUS ? 'United States \u2014 Place It' : `${R.title} \u2014 Place It`,
     placeholder: '', noun: isUS ? 'states' : 'countries',
-    hint: `Tap the ${thing} named at the top. A wrong tap tells you how far off you were and which way to go, plus warmer or colder than your last tap. After 3 wrong taps the answer is shown in red. Drag to pan; pinch or use + / \u2212 to zoom (double-tap zoom is off here, because every tap is a guess). ${R.note || ''}`.trim(),
   };
   throw new Error('unknown mode ' + mode);
 }
@@ -218,12 +219,13 @@ function buildPage(key, geo, entries, mode) {
   }
 
   const data = {
-    W: geo.W, H: geo.H, mode, title: R.title, heading: meta.heading, placeholder: meta.placeholder, noun: meta.noun, hint: meta.hint,
+    W: geo.W, H: geo.H, mode, title: R.title, heading: meta.heading, placeholder: meta.placeholder, noun: meta.noun,
     tinyArea: R.tinyArea || 0, noLabel: R.noLabel || [], tinyDim: R.tinyDim || 22, maxZoom: R.maxZoom || 14,
     dynLabels: !!R.dynLabels, atolls: R.atolls || [], context: geo.context, quiz,
   };
   const html = TEMPLATE
     .replace('__TITLE__', () => meta.title)
+    .replace('__BG_CSS__', () => BG.css).replace('__BG_HTML__', () => BG.html)
     .replace('__NORM__', () => norm.toString())
     .replace('__DATA__', () => JSON.stringify(data));
   fs.writeFileSync(path.join(OUT, meta.file), html);
@@ -238,17 +240,78 @@ function buildMap(key) {
   return Object.keys(MODES).map(mode => buildPage(key, geo, entries, mode));
 }
 
+// ---------- decoration: panning world background + region thumbnails ----------
+// Rounds a path to whole pixels and drops the points that then repeat, so small decorative maps stay small.
+function compactPath(d) {
+  let out = '', prev = '';
+  for (const cmd of d.match(/[MLZ][^MLZ]*/g) || []) {
+    if (cmd[0] === 'L' && cmd === prev) continue;
+    out += cmd; prev = cmd;
+  }
+  return out;
+}
+
+// A world map strip (two copies side by side) that slowly slides sideways behind every page.
+// It is plain inline SVG + CSS animation: no images to download, and it stops for people who
+// ask their phone to reduce motion.
+function background() {
+  const land = readJson('world-atlas/land-110m.json');
+  const proj = d3.geoEquirectangular().fitExtent([[0, 0], [1600, 800]], { type: 'Sphere' });
+  const p = d3.geoPath(proj).digits(0);
+  const landD = compactPath(p(topojson.feature(land, land.objects.land)));
+  const grat = compactPath(p(d3.geoGraticule().step([20, 20])()));
+  const html = `<div class="bg" aria-hidden="true"><svg class="bg-map" viewBox="0 0 3200 800" preserveAspectRatio="xMinYMid slice">
+<defs><g id="bgw"><path class="bg-grat" d="${grat}"/><path class="bg-land" d="${landD}"/></g></defs>
+<use href="#bgw"/><use href="#bgw" x="1600"/></svg></div>`;
+  const css = `/* Panning world background (generated in build.js) */
+  .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+    background: radial-gradient(110% 70% at 50% 0%, #0c2a4d 0%, #071a33 45%, #020617 100%); }
+  .bg::after { content: ""; position: absolute; inset: 0;
+    background: radial-gradient(120% 80% at 50% 45%, transparent 30%, rgba(2,6,23,.35) 75%, rgba(2,6,23,.75) 100%); }
+  .bg-map { position: absolute; top: 50%; left: 0; height: 115vh; width: auto; aspect-ratio: 4 / 1;
+    transform: translate3d(0, -50%, 0); animation: bgpan 240s linear infinite; will-change: transform;
+    animation-delay: -60s; /* start over the Atlantic / Europe / Africa instead of the empty Pacific */ }
+  .bg-land { fill: #2563eb; fill-opacity: .32; stroke: #93c5fd; stroke-opacity: .35; stroke-width: 1.2; }
+  .bg-grat { fill: none; stroke: #93c5fd; stroke-opacity: .1; stroke-width: 1; }
+  @keyframes bgpan { to { transform: translate3d(-50%, -50%, 0); } }
+  @media (prefers-reduced-motion: reduce) { .bg-map { animation: none; } }`;
+  return { html, css };
+}
+
+// A small silhouette of each region for its card on the home page.
+function thumbnail(key) {
+  const W = 160;
+  if (key === 'us') {
+    const topo = readJson('us-atlas/states-10m.json'), nation = topojson.feature(topo, topo.objects.nation);
+    const proj = d3.geoAlbersUsa().fitWidth(W, nation), H = Math.ceil(d3.geoPath(proj).bounds(nation)[1][1]);
+    return { W, H, d: compactPath(d3.geoPath(proj).digits(0)(nation)) };
+  }
+  const R = REGIONS[key], { proj, H } = regionProjection(R, W);
+  proj.clipExtent([[0, 0], [W, H]]);
+  const ids = new Set(entriesFor(key).map(e => e.id));
+  const topo = readJson('world-atlas/countries-110m.json');
+  const feats = topojson.feature(topo, topo.objects.countries).features.filter(f => ids.has(String(f.id).padStart(3, '0')));
+  return { W, H, d: compactPath(d3.geoPath(proj).digits(0)({ type: 'FeatureCollection', features: feats })) };
+}
+
 // ---------- home page ----------
-function buildIndex(pages) {
-  const link = p => `<a class="card" href="${p.file}"><b>${p.label}</b><span>${p.count}</span></a>`;
-  const label = p => p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states' })[p.mode] : REGIONS[p.key].title;
-  const order = ['world', ...COUNTRY_REGIONS];
-  const group = (mode, keys) => keys.map(k => pages.find(p => p.key === k && p.mode === mode)).filter(Boolean).map(p => link({ ...p, label: label(p) })).join('\n      ');
+function buildIndex(pages, bg) {
+  const order = ['world', ...COUNTRY_REGIONS, 'us'];
+  const MODE_LABEL = { names: k => k === 'us' ? 'States' : 'Countries', capitals: () => 'Capitals', place: () => 'Place it' };
+  const cards = order.map(k => {
+    const mine = pages.filter(p => p.key === k);
+    if (!mine.length) return '';
+    const t = thumbnail(k), count = mine[0].count, R = REGIONS[k];
+    const modes = ['names', 'capitals', 'place'].map(m => mine.find(p => p.mode === m)).filter(Boolean)
+      .map(p => `<a class="mode mode-${p.mode}" href="${p.file}">${MODE_LABEL[p.mode](k)}</a>`).join('');
+    return `<section class="card${k === 'world' ? ' feature' : ''}">
+      <svg class="thumb" viewBox="0 0 ${t.W} ${t.H}" aria-hidden="true"><path d="${t.d}"/></svg>
+      <div class="meta"><h2>${R.title}</h2><span>${count} ${k === 'us' ? 'states' : 'countries'}</span></div>
+      <nav class="modes">${modes}</nav>
+    </section>`;
+  }).join('\n    ');
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
-    .replace('__COUNTRIES__', () => group('names', order))
-    .replace('__CAPITALS__', () => group('capitals', order))
-    .replace('__US__', () => group('names', ['us']) + '\n      ' + group('capitals', ['us']))
-    .replace('__PLACE__', () => group('place', [...order, 'us']));
+    .replace('__BG_CSS__', () => bg.css).replace('__BG_HTML__', () => bg.html).replace('__CARDS__', () => cards);
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');
 }
@@ -259,5 +322,6 @@ fs.writeFileSync(path.join(OUT, '.nojekyll'), ''); // tells GitHub Pages to serv
 const only = process.argv[2];
 const keys = only ? [only] : ['world', ...COUNTRY_REGIONS, 'us'];
 for (const k of keys) if (!REGIONS[k]) { console.error(`Unknown map "${k}". Use one of: ${Object.keys(REGIONS).join(', ')}`); process.exit(1); }
+const BG = background();
 const pages = keys.flatMap(buildMap);
-if (!only) buildIndex(pages);
+if (!only) buildIndex(pages, BG);

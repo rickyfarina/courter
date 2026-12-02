@@ -2,47 +2,82 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020617">
 <title>__TITLE__</title>
 <style>
+  /* Design tokens. Values are Tailwind palette colours so the look stays consistent:
+     a night-ocean background (slate/blue 950), warm amber accent (Globle-style heat),
+     emerald for found, rose for missed. One dark theme everywhere. */
   :root {
-    --bg: #f6f7f9; --card: #ffffff; --ink: #1b2430; --muted: #6b7686; --line: #dde2e9;
-    --sea: #e8f0f8; --land: #cfd6df; --land-edge: #f6f7f9; --ctx: #dfe4ea;
-    --found: #2f9e6e; --found-edge: #1d6e4b; --miss: #e0573d; --accent: #2b6cb0; --warn: #e9a23b;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #12161c; --card: #1a2029; --ink: #e8ecf1; --muted: #8e99a8; --line: #2a323d;
-      --sea: #172131; --land: #3a4553; --land-edge: #1a2029; --ctx: #262e39;
-      --found: #3dbb87; --found-edge: #8be3bb; --miss: #ef6f55; --accent: #6aa7e8; --warn: #d9952f;
-    }
+    color-scheme: dark;
+    --bg: #020617;            /* slate-950 */
+    --panel: rgba(15, 23, 42, .72);   /* slate-900 glass */
+    --panel-solid: #0f172a;
+    --raise: rgba(30, 41, 59, .8);    /* slate-800 */
+    --ink: #f1f5f9;           /* slate-100 */
+    --muted: #94a3b8;         /* slate-400 */
+    --faint: #64748b;         /* slate-500 */
+    --line: rgba(148, 163, 184, .16);
+    --sea: #0b2240; --sea-deep: #071629;
+    --land: #475569;          /* slate-600 */
+    --land-edge: #0f172a;     /* slate-900 */
+    --ctx: #1e293b;           /* slate-800 */
+    --found: #34d399;         /* emerald-400 */
+    --found-edge: #065f46;    /* emerald-800 */
+    --miss: #fb7185;          /* rose-400 */
+    --warn: #fbbf24;          /* amber-400 */
+    --accent: #f59e0b;        /* amber-500 */
+    --accent-ink: #1c1917;    /* stone-900 */
+    --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -8px rgba(0,0,0,.6);
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 12px 12px 40px; }
-  .top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0 10px; }
-  h1 { font-size: 17px; margin: 0 0 8px; font-weight: 650; letter-spacing: -.01em; }
-  .stats { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; }
-  .score { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .score small { font-size: 15px; color: var(--muted); font-weight: 500; }
-  .time { font-size: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .bar { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; align-self: center; }
-  .bar i { display: block; height: 100%; width: 0; background: var(--found); transition: width .25s; }
+  /* Only <html> gets the solid colour: a background on <body> would cover the panning map behind it. */
+  html { background: var(--bg); }
+  html, body { margin: 0; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  __BG_CSS__
+  .wrap { position: relative; max-width: 760px; margin: 0 auto;
+    padding: max(12px, env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
+  .top { position: sticky; top: 0; z-index: 5; margin: 0 -16px; padding: 10px 16px 12px;
+    background: linear-gradient(to bottom, rgba(2,6,23,.92) 70%, rgba(2,6,23,0));
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px 0 8px; margin-left: -8px;
+    color: var(--muted); text-decoration: none; font-size: 15px; border-radius: 999px; transition: color .15s, background-color .15s; }
+  .back:hover, .back:active { color: var(--ink); background: var(--raise); }
+  .back svg { width: 18px; height: 18px; }
+  .time { font-family: var(--round); font-size: 17px; color: var(--muted); font-variant-numeric: tabular-nums;
+    padding: 4px 10px; border-radius: 999px; background: var(--raise); box-shadow: var(--shadow); }
+  .eyebrow { font-size: 12px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--warn); }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 2px 0 10px; }
+  h1 { font-family: var(--round); font-size: 30px; line-height: 1.05; margin: 2px 0 0; font-weight: 750; letter-spacing: -.02em; text-wrap: balance; }
+  .score { font-family: var(--round); font-size: 30px; line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .score small { font-size: 16px; color: var(--muted); font-weight: 600; }
+  .bar { height: 6px; background: rgba(148,163,184,.15); border-radius: 999px; overflow: hidden; margin-bottom: 12px; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: inherit;
+    background: linear-gradient(90deg, var(--warn), var(--found)); transition: width .3s cubic-bezier(.2,.8,.2,1); }
   .row { display: flex; gap: 8px; }
-  input[type=text] { flex: 1; min-width: 0; font-size: 18px; padding: 11px 13px; border-radius: 10px;
-    border: 2px solid var(--line); background: var(--card); color: var(--ink); outline: none; }
-  input[type=text]:focus { border-color: var(--accent); }
+  input[type=text] { flex: 1; min-width: 0; height: 50px; font: inherit; font-size: 18px; padding: 0 16px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); outline: none;
+    box-shadow: var(--shadow); transition: border-color .15s, box-shadow .15s; }
+  input[type=text]::placeholder { color: var(--faint); }
+  input[type=text]:focus { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 4px rgba(245,158,11,.18); }
   input.bad { animation: shake .25s; }
   @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
-  button { font: inherit; font-size: 15px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--card); color: var(--ink); cursor: pointer; }
+  button { font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; padding: 0 14px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--raise); color: var(--ink); cursor: pointer; box-shadow: var(--shadow);
+    transition: transform .12s, background-color .15s; }
+  .row button { height: 50px; }
+  button:hover { background: #334155; }
   button:active { transform: scale(.97); }
-  button.primary { background: var(--accent); color: #fff; border-color: transparent; }
-  .mapcard { position: relative; background: var(--sea); border: 1px solid var(--line); border-radius: 12px;
-    overflow: hidden; touch-action: none; margin-top: 4px; }
-  svg { display: block; width: 100%; height: auto; cursor: grab; user-select: none; -webkit-user-select: none; }
-  svg.drag { cursor: grabbing; }
+  .mapcard { position: relative; border-radius: 20px; overflow: hidden; touch-action: none; margin-top: 4px;
+    background: radial-gradient(120% 90% at 50% 30%, var(--sea), var(--sea-deep));
+    box-shadow: 0 0 0 1px var(--line), 0 20px 50px -20px rgba(0,0,0,.8); }
+  svg#svg { display: block; width: 100%; height: auto; cursor: grab; user-select: none; -webkit-user-select: none; }
+  svg#svg.drag { cursor: grabbing; }
   .ctx { fill: var(--ctx); stroke: var(--land-edge); stroke-width: var(--sw, .6); }
   .c { fill: var(--land); stroke: var(--land-edge); stroke-width: var(--sw, .6); transition: fill .3s; }
   .c.found { fill: var(--found); stroke: var(--found-edge); }
@@ -50,50 +85,61 @@
   .c.atoll.miss { stroke: var(--miss); stroke-width: var(--asw, 3); }
   .c.miss { fill: var(--miss); stroke: var(--land-edge); }
   .c.flash { animation: flash .7s; }
-  @keyframes flash { 0%, 100% { filter: none; } 30% { filter: brightness(1.6) drop-shadow(0 0 6px var(--found)); } }
+  @keyframes flash { 0%, 100% { filter: none; } 30% { filter: brightness(1.5) drop-shadow(0 0 6px var(--found)); } }
   /* Ring lines are measured in screen pixels (non-scaling-stroke), so they stay thin at any zoom. */
-  .ring { fill: none; stroke: var(--muted); stroke-width: 1px; stroke-dasharray: 3 2; opacity: .8; pointer-events: none;
+  .ring { fill: none; stroke: #cbd5e1; stroke-width: 1px; stroke-dasharray: 3 2; opacity: .7; pointer-events: none;
     vector-effect: non-scaling-stroke; }
-  .ring.found { stroke: var(--found); stroke-dasharray: none; stroke-width: 1.6px; }
-  .ring.miss { stroke: var(--miss); stroke-dasharray: none; stroke-width: 1.6px; }
+  .ring.found { stroke: var(--found); stroke-dasharray: none; stroke-width: 1.6px; opacity: 1; }
+  .ring.miss { stroke: var(--miss); stroke-dasharray: none; stroke-width: 1.6px; opacity: 1; }
   .hit { fill: transparent; stroke: none; pointer-events: all; }
-  .lbl { font-size: 12px; dominant-baseline: central; font-weight: 600; fill: #fff; stroke: rgba(0,0,0,.45); stroke-width: 3.5px;
-    paint-order: stroke; text-anchor: middle; pointer-events: none; }
-  .zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
-  .zoom button { width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1; }
-  .tip { position: absolute; left: 8px; bottom: 8px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 600; opacity: 0; transition: opacity .2s;
-    pointer-events: none; }
-  .tip.on { opacity: 1; }
-  .hint { color: var(--muted); font-size: 13px; margin: 8px 2px; }
-  .list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .chip { font-size: 13px; padding: 4px 9px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
-  .chip.miss { border-color: var(--miss); color: var(--miss); }
-  .ask { flex: 1; min-width: 0; display: none; align-items: center; gap: 8px; font-size: 18px; padding: 9px 12px;
-    border-radius: 10px; border: 2px solid var(--accent); background: var(--card); }
-  .ask span { color: var(--muted); font-size: 15px; }
-  .ask b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+  .lbl { font-family: var(--round); font-size: 12px; dominant-baseline: central; font-weight: 700; fill: #fff;
+    stroke: rgba(2,6,23,.6); stroke-width: 3.5px; paint-order: stroke; text-anchor: middle; pointer-events: none; }
+  .zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .zoom button { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 12px; font-size: 20px; line-height: 1;
+    display: grid; place-items: center; background: var(--panel); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .zoom svg { width: 18px; height: 18px; }
+  .tip { position: absolute; left: 10px; bottom: 10px; background: var(--panel-solid); border-radius: 12px; padding: 8px 12px;
+    font-size: 14px; font-weight: 650; box-shadow: var(--shadow), 0 0 0 1px var(--line);
+    opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .2s; pointer-events: none; }
+  .tip.on { opacity: 1; transform: none; }
+  .list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .chip { font-size: 13px; font-weight: 550; padding: 5px 10px; border-radius: 999px; background: var(--raise);
+    box-shadow: 0 0 0 1px var(--line); animation: pop .25s cubic-bezier(.2,.8,.2,1); }
+  .chip.miss { color: var(--miss); box-shadow: 0 0 0 1px rgba(251,113,133,.4); }
+  @keyframes pop { from { opacity: 0; transform: scale(.9); } }
+  .done { margin-top: 14px; padding: 14px 16px; border-radius: 16px; font-size: 15px; font-weight: 600; display: none;
+    background: linear-gradient(135deg, rgba(245,158,11,.16), rgba(52,211,153,.12)); box-shadow: 0 0 0 1px rgba(245,158,11,.3); }
+  .done.on { display: block; }
+  /* "Place it" mode */
+  .ask { flex: 1; min-width: 0; height: 50px; display: none; align-items: center; gap: 10px; font-size: 19px; padding: 0 16px;
+    border-radius: 14px; background: var(--panel); box-shadow: var(--shadow), 0 0 0 1px rgba(245,158,11,.5); }
+  .ask span { color: var(--warn); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .ask b { font-family: var(--round); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 750; }
   .place .ask { display: flex; }
   .place #inp { display: none; }
-  .hot { display: none; min-height: 20px; margin: 8px 2px 0; font-size: 14px; font-weight: 600; }
+  .hot { display: none; min-height: 20px; margin: 10px 2px 0; font-size: 14px; font-weight: 650; color: var(--muted); }
   .place .hot { display: block; }
   .hot.good { color: var(--found); }
-  .hot.bad { color: var(--miss); }
+  .hot.bad { color: var(--warn); }
+  /* hot/cold heat colours for wrong taps, Globle-style */
+  .hot.h0 { color: #ef4444; } .hot.h1 { color: #f97316; } .hot.h2 { color: #fbbf24; } .hot.h3 { color: #7dd3fc; } .hot.h4 { color: #60a5fa; }
   .c.wrong { fill: var(--warn); }
-  .done { margin-top: 10px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-    font-size: 15px; display: none; }
-  .done.on { display: block; }
+  @media (prefers-reduced-motion: reduce) { .chip, .bar i, .tip { animation: none; transition: none; } }
 </style>
 </head>
 <body>
+__BG_HTML__
 <div class="wrap">
   <div class="top">
-    <h1 id="title"></h1>
-    <div class="stats">
-      <div class="score"><span id="n">0</span><small> / <span id="tot"></span></small></div>
-      <div class="bar"><i id="bar"></i></div>
+    <div class="nav">
+      <a class="back" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>All quizzes</a>
       <div class="time" id="time">0:00</div>
     </div>
+    <div class="head">
+      <div><div class="eyebrow" id="eyebrow"></div><h1 id="title"></h1></div>
+      <div class="score"><span id="n">0</span><small> / <span id="tot"></span></small></div>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
     <div class="row">
       <div class="ask" id="ask"><span>Find</span><b id="target"></b></div>
       <input type="text" id="inp" placeholder="Type…" autocomplete="off" autocapitalize="off"
@@ -109,11 +155,10 @@
     <div class="zoom">
       <button id="zin" aria-label="Zoom in">+</button>
       <button id="zout" aria-label="Zoom out">−</button>
-      <button id="zfit" aria-label="Reset view" style="font-size:14px">⤢</button>
+      <button id="zfit" aria-label="Reset view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
     <div class="tip" id="tip"></div>
   </div>
-  <div class="hint" id="hint"></div>
   <div class="done" id="done"></div>
   <div class="list" id="list"></div>
 </div>
@@ -126,11 +171,11 @@ const inp = document.getElementById('inp');
 const W = DATA.W, H = DATA.H;
 const PLACE = DATA.mode === 'place';   // "place it on the map": the page names a place, you tap it
 if (PLACE) document.body.classList.add('place');
-document.getElementById('title').textContent = DATA.heading;
+document.getElementById('eyebrow').textContent = DATA.title;
+document.getElementById('title').textContent = { names: DATA.noun === 'states' ? 'States' : 'Countries', capitals: 'Capitals', place: 'Place it' }[DATA.mode];
 inp.placeholder = DATA.placeholder;
 // In the capitals quizzes the answer is the capital and `place` is its country or state.
 const tipText = it => it.place ? `${it.name} \u2014 ${it.place}` : it.name;
-document.getElementById('hint').textContent = DATA.hint;
 document.getElementById('tot').textContent = DATA.quiz.length;
 
 // ---------- normalisation + matching ----------
@@ -382,7 +427,7 @@ function showTarget() { const t = current(); targetEl.textContent = t ? t.name :
 function placeReset() {
   order = items.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  pos = 0; tries = 0; lastKm = null; hot(''); showTarget();
+  pos = 0; tries = 0; lastKm = null; hot('Tap it on the map.'); showTarget();
 }
 function forceTarget(id) { // used by the tests: make `id` the current target
   const i = items.indexOf(byId[id]); order.splice(order.indexOf(i), 1); order.splice(pos, 0, i); showTarget();
@@ -406,10 +451,9 @@ function direction(fx, fy, tx, ty) { // on-screen direction from the tap to the 
   const i = ((Math.round(ang / 45) % 8) + 8) % 8;
   return ARROWS[i] + ' ' + DIRS[i];
 }
-function heat(d) {
-  const f = d / span;
-  return f < .04 ? 'Burning hot' : f < .1 ? 'Hot' : f < .2 ? 'Warm' : f < .35 ? 'Cool' : 'Cold';
-}
+const HEAT_STEPS = [.04, .1, .2, .35];
+function heatLevel(d) { const f = d / span, i = HEAT_STEPS.findIndex(s => f < s); return i < 0 ? 4 : i; }
+function heat(d) { return ['Burning hot', 'Hot', 'Warm', 'Cool', 'Cold'][heatLevel(d)]; }
 function guess(id, pt) {
   const t = current(); if (!t) return;
   start();
@@ -433,7 +477,7 @@ function guess(id, pt) {
   const trend = lastKm == null ? '' : d < lastKm - 1 ? ' Warmer.' : d > lastKm + 1 ? ' Colder.' : '';
   lastKm = d;
   const rounded = d < 100 ? Math.max(10, Math.round(d / 10) * 10) : Math.round(d / 50) * 50;
-  hot(`${heat(d)}: about ${rounded.toLocaleString('en-US')} km off. Go ${direction(from[0], from[1], t.lx, t.ly)}.${trend} (${MAX_TRIES - tries} ${MAX_TRIES - tries === 1 ? 'try' : 'tries'} left)`, 'bad');
+  hot(`${heat(d)}: about ${rounded.toLocaleString('en-US')} km off. Go ${direction(from[0], from[1], t.lx, t.ly)}.${trend} (${MAX_TRIES - tries} ${MAX_TRIES - tries === 1 ? 'try' : 'tries'} left)`, 'h' + heatLevel(d));
 }
 function next() {
   pos++; tries = 0; lastKm = null;
