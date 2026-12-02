@@ -65,7 +65,7 @@
   .conts .chip:focus-visible { outline-offset: -3px; }
   .conts .chip[aria-pressed="true"]:focus-visible { outline-color: var(--on-accent); }
   .hit { fill: transparent; stroke: none; pointer-events: all; }
-  .lbl { font-size: 20px; font-weight: 600; fill: #fff; stroke: rgba(0,0,0,.45); stroke-width: 3.5px;
+  .lbl { font-size: 12px; dominant-baseline: central; font-weight: 600; fill: #fff; stroke: rgba(0,0,0,.45); stroke-width: 3.5px;
     paint-order: stroke; text-anchor: middle; pointer-events: none; }
   .zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
   .zoom button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
@@ -381,22 +381,29 @@ function render() {
   raf = 0;
   svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
   const k = view.w / W;                 // keep ring / label sizes steady on screen
-  const rr = 9 * Math.max(k, .25), hr = 16 * Math.max(k, .25);
   const ppu = (svg.clientWidth || 400) / view.w;      // screen px per svg unit
+  // Rings and invisible tap circles for tiny countries: never bigger than 12 px / 22 px on screen,
+  // so deep in a zoom they don't spread over (and steal taps from) the neighbours.
+  const rr = Math.min(9 * Math.max(k, .25), 12 / ppu), hr = Math.min(16 * Math.max(k, .25), 22 / ppu);
+  const fs = (DATA.dynLabels ? 11 : 12) / ppu;        // names stay the same size on screen at every zoom
   const f = Math.min(1, 2.2 * k + .08);               // strokes get thinner (in svg units) as you zoom in
   svg.style.setProperty('--sw', .6 * f);
   svg.style.setProperty('--asw', 3 * f);
   svg.style.setProperty('--rsw', 1.2 * f);
   svg.style.setProperty('--rswf', 2 * f);
   for (const it of items) {
-    if (it.ring) { it.ring.setAttribute('r', rr); it.hit.setAttribute('r', hr); }
+    if (it.ring) {
+      // Once the country itself is 30 px across on screen it can be tapped directly: drop the helpers.
+      const bigNow = Math.max(it.w, it.h) * ppu >= 30;
+      it.ring.setAttribute('r', bigNow ? 0 : rr); it.hit.setAttribute('r', bigNow ? 0 : hr);
+    }
     if (it.lbl) {
       if (DATA.dynLabels) {
-        const show = it.w * ppu >= it.name.length * 5.4 && it.cx > view.x && it.cx < view.x + view.w && it.cy > view.y && it.cy < view.y + view.h;
+        const show = it.w * ppu >= it.name.length * 5.4 && (it.lx ?? it.cx) > view.x && (it.lx ?? it.cx) < view.x + view.w && (it.ly ?? it.cy) > view.y && (it.ly ?? it.cy) < view.y + view.h;
         it.lbl.style.display = show ? '' : 'none';
-        it.lbl.style.fontSize = (11 / ppu) + 'px';
-        it.lbl.style.strokeWidth = (3 / ppu) + 'px';
-      } else it.lbl.style.fontSize = (20 * Math.max(k, .3)) + 'px';
+      }
+      it.lbl.style.fontSize = fs + 'px';
+      it.lbl.style.strokeWidth = (3 / ppu) + 'px';
     }
   }
 }
@@ -491,12 +498,12 @@ document.getElementById('zfit').onclick = () => animateTo(initialView());
 svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); rect = null; const [px, py] = toSvg(e.clientX, e.clientY);
   zoomAt(Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0025)), px, py); }, { passive: false });
 
-const ptrs = new Map(); let moved = 0, lastDist = 0, downTarget = null, lastTap = 0, lastTapXY = [0, 0];
+const ptrs = new Map(); let moved = 0, lastDist = 0, lastMid = null, downTarget = null, lastTap = 0, lastTapXY = [0, 0];
 svg.addEventListener('pointerdown', e => {
   cancelAnimationFrame(anim); rect = svg.getBoundingClientRect();
   svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   moved = 0; downTarget = e.target; svg.classList.add('drag');
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; lastDist = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; lastDist = Math.hypot(a[0] - b[0], a[1] - b[1]); lastMid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
 });
 svg.addEventListener('pointermove', e => {
   if (!ptrs.has(e.pointerId)) return;
@@ -506,13 +513,20 @@ svg.addEventListener('pointermove', e => {
     moved += Math.abs(dx) + Math.abs(dy);
     view.x -= dx / r.width * view.w; view.y -= dy / r.height * view.h; applyView();
   } else if (ptrs.size === 2) {
-    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (lastDist) { const [px, py] = toSvg((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); zoomAt(lastDist / d, px, py); }
-    lastDist = d; moved += 10;
+    // Pinch: the map point that was under the middle of your two fingers moves to the new middle,
+    // scaled by how far the fingers spread. So zooming and sliding at the same time both follow the fingers.
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (lastDist && lastMid && d) {
+      const r = rect, [px, py] = toSvg(lastMid[0], lastMid[1]);
+      view.w = Math.max(MINW, Math.min(W, view.w * lastDist / d)); view.h = view.w * aspect;
+      view.x = px - (mid[0] - r.left) / r.width * view.w; view.y = py - (mid[1] - r.top) / r.height * view.h;
+      applyView();
+    }
+    lastDist = d; lastMid = mid; moved += 10;
   }
 });
 function endPtr(e) {
-  ptrs.delete(e.pointerId); lastDist = 0;
+  ptrs.delete(e.pointerId); lastDist = 0; lastMid = null;
   if (!ptrs.size) {
     svg.classList.remove('drag');
     if (moved < 12 && downTarget) {
@@ -564,7 +578,9 @@ function stop() { clearInterval(timer); }
 
 function addLabel(it, cls) {
   if (!it.big || it.lbl) return;
-  it.lbl = mk('text', { x: it.cx, y: it.cy + 4, class: 'lbl' }, gL);
+  // Centred on the label point both ways (dominant-baseline: central in the CSS); the old fixed
+  // "+4" nudge grew with zoom and pushed names off their country.
+  it.lbl = mk('text', { x: it.lx ?? it.cx, y: it.ly ?? it.cy, class: 'lbl' }, gL);
   it.lbl.textContent = it.name; applyView();
 }
 // Expanding ring at a place: starts ~10 screen px wide whatever the zoom, then fades. Skipped for reduced motion.

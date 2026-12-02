@@ -8,7 +8,9 @@
 //   2. types every alias on its own and checks it lights up the right place and nothing else;
 //   3. types names that must NOT match (e.g. "Congo", "Korea", "St Kitts") and checks nothing lights up,
 //      even after waiting and pressing Enter;
-//   4. on a few pages, checks the ~900 ms wait for names that are the start of a longer name (Niger / Nigeria).
+//   4. on a few pages, checks the ~900 ms wait for names that are the start of a longer name (Niger / Nigeria);
+//   5. on a few pages, checks zooming: names stay centred, pinch and double-tap keep the map under your finger,
+//      and the tap circles of tiny countries stay big enough at full view but are capped / dropped when zoomed in.
 // The "place it" pages get their own check: tapping each target in turn must reach 100%.
 // The "flags" pages (*-flags.html) are played through by typing each shown flag's country, plus checks for wrong
 // countries, the Niger / Nigeria wait, Skip, Give up, Reset and that every flag image loads (see testFlagsPage).
@@ -211,6 +213,84 @@ async function testTypingPage(page, file, fails) {
     await clear();
   }
   return `${total} answers, ${aliasCount} aliases, ${negatives.length} must-not-match`;
+}
+
+// Zoom checks, on a few representative typing pages:
+//   - every name stays centred on its label point (within 2 px) at 1x, 6x and the deepest zoom;
+//   - every label point is on its own country, with no neighbour's tap circle on top, at deepest zoom;
+//   - tiny-country tap circles: at full view they keep their full size (hit 16 units, ring 9), zoomed in they are
+//     capped at 22 px on screen, and gone once the country is 30 px across;
+//   - a two-finger pinch that also slides keeps the map point under the fingers under the fingers;
+//   - double-tap keeps the tapped point under the finger.
+const ZOOM_PAGES = ['world.html', 'western.html', 'europe.html', 'oceania.html', 'us-states.html'];
+async function testZoom(page, file, fails) {
+  await page.evaluate(() => { start(); for (const it of items) markFound(it); });
+  const res = await page.evaluate(() => {
+    const out = { off: [], notOwn: [], hitFull: [], hitCap: [], hitBig: [] };
+    const setZoom = (z, it) => { const w = W / z; view = { x: it.lx - w / 2, y: it.ly - w * aspect / 2, w, h: w * aspect }; clampView(); render(); };
+    for (const z of [1, 6, DATA.maxZoom]) for (const it of items) {
+      if (!it.lbl) continue;
+      setZoom(z, it);
+      if (it.lbl.style.display === 'none') continue;
+      const r = svg.getBoundingClientRect(), bb = it.lbl.getBoundingClientRect();
+      const ax = r.left + (it.lx - view.x) / view.w * r.width, ay = r.top + (it.ly - view.y) / view.h * r.height;
+      const off = Math.hypot(bb.left + bb.width / 2 - ax, bb.top + bb.height / 2 - ay);
+      if (off > 2) out.off.push(`${it.name} ${off.toFixed(1)}px at ${z}x`);
+      if (z === DATA.maxZoom) { // must not land on a different country (sea is fine for island groups)
+        const el = document.elementFromPoint(ax, ay), id = el && el.getAttribute('data-id');
+        if (id && id !== it.id) out.notOwn.push(`${it.name} (on ${byId[id].name})`);
+      }
+    }
+    // tap circles of tiny countries
+    view = { x: 0, y: 0, w: W, h: H * 0 + W * aspect }; clampView(); render();
+    const tiny = items.filter(it => it.hit && Math.max(it.w, it.h) * (svg.clientWidth / view.w) < 30);
+    const ppu0 = svg.clientWidth / view.w;
+    for (const it of tiny) {
+      const hr = +it.hit.getAttribute('r');   // at full view these must stay as big as before the cap: 16 units, ring 9
+      if (Math.abs(hr - 16) > .01 || Math.abs(+it.ring.getAttribute('r') - 9) > .01) out.hitFull.push(`${it.name} hit ${hr.toFixed(1)} ring ${(+it.ring.getAttribute('r')).toFixed(1)}`);
+    }
+    for (const it of tiny.slice(0, 40)) {
+      setZoom(DATA.maxZoom, it);
+      const ppu = svg.clientWidth / view.w, hr = +it.hit.getAttribute('r');
+      if (Math.max(it.w, it.h) * ppu >= 30) { if (hr !== 0 || +it.ring.getAttribute('r') !== 0) out.hitBig.push(it.name); }
+      else if (hr * ppu > 22.01) out.hitCap.push(`${it.name} ${(hr * ppu).toFixed(1)}px`);
+    }
+    view = { x: 0, y: 0, w: W, h: W * aspect }; render();
+    return { ...out, tinyCount: tiny.length };
+  });
+  if (res.off.length) fails.push(`${file}: names off-centre when zoomed: ${res.off.slice(0, 5).join(', ')}`);
+  if (res.notOwn.length) fails.push(`${file}: names sitting on another country at full zoom: ${res.notOwn.join(', ')}`);
+  if (res.hitFull.length) fails.push(`${file}: tiny-country tap circles wrong size at full view: ${res.hitFull.slice(0, 5).join(', ')}`);
+  if (res.hitCap.length) fails.push(`${file}: tap circles not capped when zoomed in: ${res.hitCap.slice(0, 5).join(', ')}`);
+  if (res.hitBig.length) fails.push(`${file}: tap circles still on for countries big enough to tap: ${res.hitBig.slice(0, 5).join(', ')}`);
+  await page.evaluate(() => reset()); await page.waitForTimeout(600);   // the finished-quiz panel would cover the map and swallow the taps
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
+  await page.locator('#svg').scrollIntoViewIfNeeded();
+  const box = await page.locator('#svg').boundingBox();
+  const under = (x, y) => page.evaluate(([x, y]) => { rect = null; return toSvg(x, y); }, [x, y]);
+  const onScreen = pt => page.evaluate(pt => { const r = svg.getBoundingClientRect(); return [r.left + (pt[0] - view.x) / view.w * r.width, r.top + (pt[1] - view.y) / view.h * r.height]; }, pt);
+  const x = box.x + box.width * 0.4, y = box.y + box.height * 0.5;
+  // start a bit zoomed in so the pinch is not stuck at a clamp or the edge of the map
+  await page.evaluate(() => { const w = W / 3; view = { x: (W - w) / 2, y: (H - w * aspect) / 2, w, h: w * aspect }; clampView(); render(); });
+  let before = await under(x, y);
+  await touch('touchStart', [[x - 15, y], [x + 15, y]]);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', [[x - 15 - i * 3 + i * 5, y + i * 2], [x + 15 + i * 3 + i * 5, y + i * 2]]);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(100);
+  const stuck = await page.evaluate(() => ptrs.size);
+  if (stuck) fails.push(`${file}: ${stuck} finger(s) still counted after the pinch ended`);
+  let after = await onScreen(before);
+  const end = [x + 50, y + 20], drift = Math.hypot(after[0] - end[0], after[1] - end[1]);
+  if (drift > 2) fails.push(`${file}: pinch drifted ${drift.toFixed(1)}px from under the fingers`);
+  await page.evaluate(() => { const w = W / 3; view = { x: (W - w) / 2, y: (H - w * aspect) / 2, w, h: w * aspect }; clampView(); render(); });
+  await page.waitForTimeout(400);
+  before = await under(x, y);
+  await page.touchscreen.tap(x, y); await page.waitForTimeout(60); await page.touchscreen.tap(x, y); await page.waitForTimeout(500);
+  after = await onScreen(before);
+  const dt = Math.hypot(after[0] - x, after[1] - y), zoomed = await page.evaluate(w0 => w0 / view.w, await page.evaluate(() => W / 3));
+  if (dt > 2 || zoomed < 1.2) fails.push(`${file}: double-tap moved the tapped point ${dt.toFixed(1)}px (zoom x${zoomed.toFixed(2)})`);
+  return `, zoom checked`;
 }
 
 async function testPlacePage(page, file, fails) {
@@ -1809,6 +1889,7 @@ async function testPWA(browser, fails) {
     try {
       const mode = await page.evaluate(() => DATA.mode);
       summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'sizearea' || mode === 'sizepop' ? await testSizePage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
+      if (mode !== 'place' && summary && ZOOM_PAGES.includes(file) && !['hotcold','flags','flagpick','currency','currpick','sizearea','sizepop','learn','borders'].includes(mode)) summary += await testZoom(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);
