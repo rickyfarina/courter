@@ -65,8 +65,8 @@ The user can reorder or add items at any time.
 - [x] Currencies: Oceania has no "name the country" page because only 4 of its currencies are used by just one country. A mixed Oceania + Asia page, or showing the currency code as an extra clue for shared units, could bring it back.
 - [x] Pick the currency: show the currency symbol (for example ¥, ₹, €) on each choice button as a second clue; needs a symbol field in countries.js.
 - [x] (Done for Learn, Place it, Flags, Currencies and the pick modes.) Learn: a "practice my misses" button on the results card that replays only the places you skipped.
-- Learn and Pick the flag/currency: the first question's map glide can start before the page settles on the World page, so the first target sits near the edge; re-frame once fonts have loaded.
-- Daily: a small calendar on the home card showing the last 7 days (solved, missed, not played).
+- [x] Learn and Pick the flag/currency: the first question's map glide can start before the page settles on the World page, so the first target sits near the edge; re-frame once fonts have loaded.
+- [x] Daily: a small calendar on the home card showing the last 7 days (solved, missed, not played).
 - Daily: a second daily puzzle type (for example a daily Borders country or a daily flag) on alternate days.
 - Borders: regional versions (Europe, Africa, Asia, Americas), so players can practise one continent's borders.
 - Borders: an "easy" round that shows the number of letters or the first letter of each missing neighbour.
@@ -103,7 +103,9 @@ The user can reorder or add items at any time.
 - Look-alike flags: after a wrong pick, show the two flags side by side for a second with their names under them, so the difference sticks.
 - Look-alike flags: a results-card line listing which pairs you mixed up most (for example "Chad ↔ Romania ×2").
 - Pick the currency: the symbol can give some answers away (USh is clearly Uganda's shilling); an optional "hard" switch could hide symbols.
-- The "Which flag is Chad" prompt on Pick the flag and Look-alike flags has no question mark.
+- [x] The "Which flag is Chad" prompt on Pick the flag and Look-alike flags has no question mark.
 - Currencies: the code line (FJD, NZD) often gives the country away; a "hard" switch could hide it and only ask units that are unique by name.
 - Practise misses: remember the last round's misses on the device, so the button can also appear on the home card ("3 to practise") the next day.
 - Practise misses: Look-alike flags could offer it too, replaying the groups you mixed up.
+- Daily strip: tapping a past day could open that day's puzzle (daily.html?date=...) so you can catch up on missed days (without counting towards the streak).
+- First-question framing: the same late-font re-centre could help Hot and cold and the Daily, whose first guess list and header also grow when the font arrives.

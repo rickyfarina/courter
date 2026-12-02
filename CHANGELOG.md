@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-02 (eighteenth run)
+
+**What changed**
+- **The Daily challenge card on the home page now shows your last 7 days.** Under "Today" and "Streak" there's a row of seven small circles, oldest on the left and today on the right (today has a coloured ring). A green circle with a tick means you solved that day's puzzle, a red circle with a cross means you gave up, a dashed circle means you started but didn't finish, and an empty circle means you didn't play. Screen readers read each day out, for example "Wednesday 25 March: solved in 4 guesses".
+- **The first question now starts in the middle of the map.** On the World pages for Learn, Pick the flag, Pick the currency and Look-alike flags (and also Borders and Size compare), the map sometimes slid to the first country before the app's font had finished loading. The text at the top then changed size, the map moved, and the country ended up near the edge. Now the map re-centres on the first country once the page has settled. It stops doing this as soon as you touch the map, press a key or answer, so it never moves the map while you're using it.
+- **The flag and currency questions now end with a question mark**, for example "Which flag is Chad?" and "Currency of Chad?".
+- New automatic tests check the 7-day row (order, colours, spoken labels, fits a phone screen) and that the first country is centred even when the font arrives late. All 64 pages pass.
+
+**What to try**
+- Open the home page after playing a few Daily puzzles and look at the row of circles.
+- Open World → Learn on your phone. The first outlined country should sit in the middle of the map.
+
+**Known issues**
+- The past days in the 7-day row can't be tapped yet.
+- Hot and cold and the Daily don't get the late-font re-centre (they don't zoom to a country at the start, so it matters less).
+
 ## 2026-12-02 (seventeenth run)
 
 **What changed**
