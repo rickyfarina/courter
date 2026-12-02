@@ -509,6 +509,7 @@ async function testPlacePage(page, file, fails) {
     await page.waitForTimeout(400);
     if (Number(await page.locator('#n').textContent()) !== 1) fails.push(`${file}: tapping the target on screen did not score`);
   }
+  await testPractice(page, file, fails);
   return `${total} targets placed`;
 }
 
@@ -545,6 +546,7 @@ async function testFlagplacePage(page, file, fails) {
   await page.evaluate(() => reset());
   const h = await page.evaluate(() => document.getElementById('flag').getBoundingClientRect().height);
   if (h > 0 && h > 110) fails.push(`${file}: flag is ${h}px tall`);
+  await testPractice(page, file, fails);
   return `${total} flags placed`;
 }
 
@@ -984,6 +986,7 @@ async function testFlagsPage(page, file, fails) {
   if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
   const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
   if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  await testPractice(page, file, fails);
   return `${typed} flags typed to ${fin}/${total}`;
 }
 
@@ -1103,7 +1106,89 @@ async function testLearnPage(page, file, fails) {
   if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
   const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
   if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  await testPractice(page, file, fails);
   return `${typed} places typed to ${fin}/${total}`;
+}
+
+// "Practise misses": the results card offers a round of only the places you missed (place it, flag on the map, flags, learn,
+// currencies, pick the flag / currency; never look-alikes, borders, size, hot and cold). Drives each mode through its own code path.
+async function testPractice(page, file, fails) {
+  const key = 'courter:best:' + file.replace(/\.html$/, '');
+  const full = await page.evaluate(() => FULL.length);
+  if (full < 6) return;
+  const btn = page.locator('#res-practice'), dlg = page.locator('[role=dialog]');
+  const rec = () => page.evaluate(k => localStorage.getItem(k), key);
+  const wait = () => page.waitForFunction(() => resEl.classList.contains('on'), null, { timeout: 5000 }).catch(() => fails.push(`${file}: practice: results card did not open`));
+  // Plays the current target right, or skips it (a miss), the way the mode does it; the pick-the-flag pause is advanced by hand.
+  const turn = (skip) => page.evaluate(skip => {
+    const t = current(); if (!t) return null;
+    if (skip) { document.getElementById('give').click(); if (FPICK) { clearTimeout(nextT); advance(); } return t.id; }
+    if (PLACE) guess(t.id);
+    else if (TYPED) { start(); inp.value = t.name; check(true); }
+    else { pick(opts.findIndex(o => o.it === t)); clearTimeout(nextT); advance(); }
+    return t.id;
+  }, skip);
+  const round = async nSkip => { const sk = []; for (let i = 0; i < nSkip; i++) sk.push(await turn(true)); while (await page.evaluate(() => !!current())) await turn(false); return sk; };
+  const label = async () => ((await btn.textContent()) || '').trim();
+
+  await page.evaluate(() => reset());
+  const missed = await round(3);
+  await wait();
+  if (!(await btn.isVisible()) || (await label()) !== 'Practise misses (3)') fails.push(`${file}: practice: button is "${await label()}" (visible ${await btn.isVisible()}) after 3 misses`);
+  const bh = await btn.evaluate(e => e.offsetHeight);   // layout height: the card is still sliding in, which scales boundingBox()
+  if (bh < 44) fails.push(`${file}: practice: button under 44px tall`);
+  const rowOrder = await page.evaluate(() => [...document.querySelectorAll('.resbtns > *')].map(b => b.id).join());
+  if (rowOrder !== 'res-again,res-practice,res-share,res-close') fails.push(`${file}: practice: results button row is ${rowOrder}`);
+  const rec1 = await rec();
+  await btn.click();
+  const tot = await page.locator('#tot').textContent(), info = await page.evaluate(() => ({ pool: pool.map(i => i.id).sort(), ord: order.map(i => items[i].id).sort(), cur: current() && current().id, open: resEl.classList.contains('on'), n: document.getElementById('n').textContent, live: null }));
+  if (tot !== '3') fails.push(`${file}: practice: #tot is "${tot}", expected 3`);
+  if (info.pool.join() !== missed.slice().sort().join() || info.ord.join() !== info.pool.join() || !missed.includes(info.cur)) fails.push(`${file}: practice: targets ${info.ord} are not the missed ${missed}`);
+  if (info.open || info.n !== '0') fails.push(`${file}: practice: round did not start clean (card open ${info.open}, score ${info.n})`);
+  await page.waitForTimeout(300);
+  const said = ((await page.locator('#live').textContent()) || '').replace(/ /g, '');
+  if (!/^Practice: 3 .* you missed\.$/.test(said)) fails.push(`${file}: practice: announcement is "${said}"`);
+  // world pages: counters and continent rows describe the practice pool
+  if (await page.evaluate(() => !!DATA.conts && contRows() !== null)) {
+    const rows = await page.evaluate(() => contRows());
+    if (rows.reduce((a, r) => a + r[2], 0) !== 3) fails.push(`${file}: practice: continent rows total ${rows.reduce((a, r) => a + r[2], 0)}, expected 3`);
+    const chips = await page.$$eval('.conts .cc', es => es.map(e => e.textContent).filter(Boolean).map(t => Number(t.split('/')[1])).reduce((a, b) => a + b, 0));
+    if (chips !== 3) fails.push(`${file}: practice: continent chip totals add up to ${chips}, expected 3`);
+  }
+  // practising again: miss 1 of the 3, play the rest
+  await round(1); await wait();
+  if ((await label()) !== 'Practise misses (1)') fails.push(`${file}: practice: button after a practice miss is "${await label()}"`);
+  if (!(await page.evaluate(() => document.getElementById('res-sub').textContent.endsWith(' (practice)')))) fails.push(`${file}: practice: results heading lacks "(practice)"`);
+  if (!(await page.evaluate(() => shareText().split('\n')[0].endsWith(' (practice)')))) fails.push(`${file}: practice: share text lacks "(practice)"`);
+  if (/New best/.test((await page.locator('#res-best').textContent()) || '')) fails.push(`${file}: practice: results claim a new best`);
+  await btn.click();
+  if ((await page.locator('#tot').textContent()) !== '1') fails.push(`${file}: practice: second practice round has #tot ${await page.locator('#tot').textContent()}`);
+  await round(0); await wait();
+  if (await btn.isVisible()) fails.push(`${file}: practice: button still shown after a perfect practice round`);
+  if (!/practice/.test((await page.locator('#res-sub').textContent()) || '') || !/Perfect/.test((await page.locator('#res-h').textContent()) || '')) fails.push(`${file}: practice: perfect practice card text is wrong`);
+  if ((await rec()) !== rec1) fails.push(`${file}: practice: the saved best changed (${rec1} -> ${await rec()})`);
+  // Play again returns to the full round
+  await page.click('#res-again');
+  const back = await page.evaluate(() => ({ tot: document.getElementById('tot').textContent, pool: pool.length, ord: order.length, practice }));
+  if (back.tot !== String(full) || back.pool !== full || back.ord !== full || back.practice) fails.push(`${file}: practice: Play again did not restore the full round ${JSON.stringify(back)}`);
+  // Reset during practice also returns to the full round
+  await round(2); await wait(); await btn.click();
+  if ((await page.locator('#tot').textContent()) !== '2') fails.push(`${file}: practice: expected a 2-place practice round`);
+  await page.click('#reset');
+  const back2 = await page.evaluate(() => ({ tot: document.getElementById('tot').textContent, pool: pool.length, practice }));
+  if (back2.tot !== String(full) || back2.pool !== full || back2.practice) fails.push(`${file}: practice: Reset during practice did not restore the full round ${JSON.stringify(back2)}`);
+  // a perfect normal round: no button
+  await round(0); await wait();
+  if (await btn.isVisible()) fails.push(`${file}: practice: button shown after a perfect round`);
+  if (/practice/.test((await page.locator('#res-sub').textContent()) || '')) fails.push(`${file}: practice: normal round heading says practice`);
+  await page.evaluate(() => reset());
+}
+// Modes that must never offer it: finish a round with misses and check the button stays hidden.
+async function testNoPractice(page, file, fails) {
+  await page.evaluate(() => { reset(); start(); finish(true); });
+  await page.waitForFunction(() => resEl.classList.contains('on'), null, { timeout: 5000 }).catch(() => {});
+  if (await page.locator('#res-practice').isVisible()) fails.push(`${file}: "Practise misses" is offered on a mode that must not have it`);
+  await page.evaluate(() => reset());
 }
 
 // "Pick the flag" pages (*-flagpick.html): the page names a country, you pick its flag from 4 buttons.
@@ -1226,6 +1311,7 @@ async function testFlagpickPage(page, file, fails) {
   if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
   const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
   if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  await testPractice(page, file, fails);
   return `${played} flags picked to ${fin}/${total}`;
 }
 
@@ -1310,6 +1396,7 @@ async function testFlagtwinsPage(page, file, fails) {
   const rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + file.replace(/\.html$/, '')) || 'null');
   if (!rec || rec.best !== ROUND || rec.total !== ROUND) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
   if (![...sizes].every(n => n >= 2 && n <= 4) || !sizes.has(2) && !sizes.has(3)) fails.push(`${file}: choice counts seen were ${[...sizes].join(', ')}`);
+  await testNoPractice(page, file, fails);
   return `${played} flags picked in 2 rounds (choice counts ${[...sizes].sort().join('/')}), 20/20`;
 }
 
@@ -1445,6 +1532,7 @@ async function testCurrencyPage(page, file, fails) {
   if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
   const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
   if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  await testPractice(page, file, fails);
   return `${typed} currencies typed to ${fin}/${total} (${notAsked.length} shared units not asked)`;
 }
 
@@ -1558,6 +1646,7 @@ async function testCurrpickPage(page, file, fails) {
   if (!txt.includes(`${total} / ${total}`) || !txt.includes('100%') || !txt.includes('Perfect')) fails.push(`${file}: results card text "${txt.slice(0, 90)}"`);
   const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
   if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  await testPractice(page, file, fails);
   return `${played} currencies picked to ${fin}/${total}`;
 }
 
@@ -1930,6 +2019,7 @@ async function testBordersPage(page, file, fails) {
   const rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:world-borders') || 'null');
   if (!rec || rec.best < total || rec.total < 1) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
   if (!(await page.evaluate(() => document.getElementById('time').textContent !== '0:00'))) fails.push(`${file}: timer did not run`);
+  await testNoPractice(page, file, fails);
   return `10 countries, ${typed} neighbours typed to ${fin}/${total}`;
 }
 

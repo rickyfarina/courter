@@ -361,6 +361,7 @@
     <details class="resmiss" id="res-miss" open><summary id="res-miss-h"></summary><ul id="res-miss-list" tabindex="0" aria-label="Missed answers"></ul></details>
     <div class="resbtns">
       <button class="primary" id="res-again">Play again</button>
+      <button id="res-practice" hidden>Practise misses</button>
       <button id="res-share">Share</button>
       <button id="res-close">Close</button>
     </div>
@@ -440,6 +441,7 @@ const items = DATA.quiz.map(q => ({
 const byId = Object.fromEntries(items.map(i => [i.id, i]));
 // Every country is drawn, but only `pool` ones are asked (currencies: units no other country on the page shares). All totals use pool.
 const pool = items.filter(it => it.ask !== false);
+const FULL = pool.slice();   // every asked place; pool itself is swapped for a round (look-alikes) or for the misses (practice)
 
 // ---------- draw ----------
 function mk(tag, attrs, parent) {
@@ -609,19 +611,21 @@ if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map fra
   // Per-continent found counters: only in modes with a progressive found set (not hot-and-cold, daily or borders).
   const COUNTERS = !HOT && !BORD && !TWIN;   // look-alike rounds change the set of asked countries each time, so no per-continent totals
   for (const it of pool) ctot[it.reg] = (ctot[it.reg] || 0) + 1;
+  // Totals come from the current pool, so a practice round (only the misses) counts correctly; a continent with none left hides its counter.
+  const tally = () => { const t = {}, f = {}; for (const it of pool) { t[it.reg] = (t[it.reg] || 0) + 1; if (it.found) f[it.reg] = (f[it.reg] || 0) + 1; } return [t, f]; };
   chipCounts = () => {
     if (!COUNTERS) return;
-    const f = {}; for (const it of pool) if (it.found) f[it.reg] = (f[it.reg] || 0) + 1;
+    const [tt, f] = tally();
     for (const [reg, label] of CONTS) if (ccs[reg]) {
-      const n = f[reg] || 0, t = ctot[reg];
-      const txt = n + '/' + t; if (ccs[reg].textContent !== txt) ccs[reg].textContent = txt;
-      ccs[reg].classList.toggle('done', n === t);
-      btns[reg].setAttribute('aria-label', `${label} ${n}/${t}, ${n} of ${t} found`);
+      const n = f[reg] || 0, t = tt[reg] || 0;
+      const txt = t ? n + '/' + t : ''; if (ccs[reg].textContent !== txt) ccs[reg].textContent = txt;
+      ccs[reg].classList.toggle('done', t > 0 && n === t);
+      btns[reg].setAttribute('aria-label', t ? `${label} ${n}/${t}, ${n} of ${t} found` : label);
     }
   };
   if (COUNTERS) contRows = () => {
-    const f = {}; for (const it of pool) if (it.found) f[it.reg] = (f[it.reg] || 0) + 1;
-    return CONTS.filter(([reg]) => reg !== 'all' && ctot[reg]).map(([reg, label]) => [label, f[reg] || 0, ctot[reg]]);
+    const [tt, f] = tally();
+    return CONTS.filter(([reg]) => reg !== 'all' && tt[reg]).map(([reg, label]) => [label, f[reg] || 0, tt[reg]]);
   };
   const press = reg => { for (const k in btns) btns[k].setAttribute('aria-pressed', k === reg ? 'true' : 'false'); };
   for (const [reg, label] of CONTS) {
@@ -795,7 +799,7 @@ function finish(gaveUp) {
   // All found: a left-to-right wave across the map, then the results card.
   const wave = !gaveUp && count === items.length && !REDUCED;
   if (wave) runWave();
-  showResults(count, secs, saveBest(count, secs), wave ? WAVE_MS : 0);
+  showResults(count, secs, practice ? null : saveBest(count, secs), wave ? WAVE_MS : 0);   // a practice round never touches the saved record
 }
 const WAVE_MS = 900;
 let waveT = 0;
@@ -836,18 +840,22 @@ const resEl = document.getElementById('res'), giveBtn = document.getElementById(
 const shareBtn = document.getElementById('res-share');
 let againBtn = document.getElementById('res-again');
 let lastRes = null, shareTimer = null;
+const practiceBtn = document.getElementById('res-practice');
+let practice = false;   // true while a round replays only the misses of the last one
+const canPractise = () => (PLACE || TYPED || FPICK) && !TWIN;
 let resT = 0;
 function showResults(n, secs, saved, delay) {
   const total = BORD ? bordTotal : SIZE ? SIZE_N : pool.length, perfect = n === total;
   lastRes = { n, secs, total };
   document.getElementById('res-h').textContent = perfect ? 'Perfect!' : 'Quiz over';
-  document.getElementById('res-sub').textContent = DATA.heading;
+  document.getElementById('res-sub').textContent = DATA.heading + (practice ? ' (practice)' : '');
   document.getElementById('res-score').textContent = n + ' / ' + total;
   document.getElementById('res-time').textContent = fmt(secs);
   document.getElementById('res-pct').textContent = Math.round(n / total * 100) + '%';
-  const bestEl = document.getElementById('res-best'), r = saved.rec;
-  bestEl.classList.toggle('new', saved.isNew);
-  if (saved.isNew) {
+  const bestEl = document.getElementById('res-best'), r = saved ? saved.rec : null;
+  bestEl.classList.toggle('new', !!saved && saved.isNew);
+  if (!saved) bestEl.textContent = 'Practice round';
+  else if (saved.isNew) {
     const was = saved.oldBest > 0 && n > saved.oldBest ? ' Was ' + saved.oldBest + ' / ' + total
       : saved.oldBest > 0 && saved.oldTime != null ? ' Was ' + fmt(saved.oldTime) : '';
     bestEl.textContent = 'New best!' + was;
@@ -871,6 +879,8 @@ function showResults(n, secs, saved, delay) {
   for (const it of missed) { const li = document.createElement('li'); li.textContent = BORD ? it.t.name + ': ' + it.names.join(', ') : SIZE ? sizeMissLine(it) : tipText(it); ul.append(li); }
   document.getElementById('res-miss-h').textContent = BORD ? 'Missed neighbours (' + missed.reduce((a, m) => a + m.names.length, 0) + ')' : 'Missed (' + missed.length + ')';
   document.getElementById('res-miss').style.display = missed.length ? '' : 'none';
+  practiceBtn.hidden = !(canPractise() && missed.length);
+  practiceBtn.textContent = 'Practise misses (' + missed.length + ')';
   say(`Finished: ${n} of ${total} in ${fmt(secs)}.`);
   shareBtn.textContent = 'Share';
   clearTimeout(resT);
@@ -882,7 +892,7 @@ function shareText() {
   if (lastRes.hot) return hotShareText();
   if (SIZE) return `Courter Size compare (${SIZE_METRIC === 'pop' ? 'population' : 'area'}) ${lastRes.n}/${SIZE_N}\n${sizeResults.map(r => r ? '\uD83D\uDFE9' : '\uD83D\uDFE5').join('')}\n` + (/^https?:/.test(location.href) ? location.href + '\n' : '');
   const rows = contRows(), lines = rows ? rows.map(([label, cn, ct]) => { const k = Math.round(cn / ct * 10); return `${label} ${'\uD83D\uDFE9'.repeat(k)}${'\u2B1C'.repeat(10 - k)} ${cn}/${ct}\n`; }).join('') : '';
-  return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + (lastRes.total || pool.length) + ' in ' + fmt(lastRes.secs) + '\n' + lines +
+  return 'Courter \u2014 ' + DATA.heading + (practice ? ' (practice)' : '') + '\n' + lastRes.n + '/' + (lastRes.total || pool.length) + ' in ' + fmt(lastRes.secs) + '\n' + lines +
     (/^https?:/.test(location.href) ? location.href + '\n' : '');
 }
 function copyText(text) {
@@ -899,6 +909,12 @@ shareBtn.onclick = () => {
   clearTimeout(shareTimer); shareTimer = setTimeout(() => { shareBtn.textContent = 'Share'; }, 1500);
 };
 againBtn.onclick = () => reset();
+practiceBtn.onclick = () => {
+  const miss = pool.filter(it => !it.found);
+  if (!miss.length) return;
+  reset(miss);
+  say(`Practice: ${miss.length} ${miss.length === 1 ? 'place' : DATA.noun || 'places'} you missed.`);
+};
 document.getElementById('res-close').onclick = closeResults;
 resEl.addEventListener('click', e => { if (e.target === resEl) closeResults(); });
 document.addEventListener('keydown', e => {
@@ -910,7 +926,8 @@ document.addEventListener('keydown', e => {
     else if (!e.shiftKey && i === b.length - 1) { e.preventDefault(); b[0].focus(); }
   }
 });
-function reset() {
+function reset(only) {   // only: the items to replay (practice round); omitted = a full normal round
+  practice = !!only && canPractise();
   stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
   document.getElementById('res-miss').style.display = '';
   nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on');
@@ -922,10 +939,10 @@ function reset() {
     if (it.lbl) { it.lbl.remove(); it.lbl = null; }
   }
   chipCounts(); document.getElementById('zfit').click();
-  if (PLACE || TYPED || FPICK) placeReset(); else if (BORD) bordReset(); else if (SIZE) sizeReset(); else if (HOT) hotReset();
+  if (PLACE || TYPED || FPICK) placeReset(practice ? only : null); else if (BORD) bordReset(); else if (SIZE) sizeReset(); else if (HOT) hotReset();
   if (!PLACE && !FPICK) inp.focus();
 }
-document.getElementById('reset').onclick = reset;
+document.getElementById('reset').onclick = () => reset();
 document.getElementById('give').onclick = () => { if (over) openResults(); else { start(); finish(true); } };
 
 // ---------- typing ----------
@@ -1012,7 +1029,7 @@ function paintChoice(b, it) {
 // Currencies: all four units differ, so exactly one is right.
 function choicesFor(t) {
   if (TWIN) return shuf(items.filter(i => i.grp === t.grp));   // the target plus the rest of its look-alike group: 2 to 4 flags, never padded
-  const rest = pool.filter(i => i !== t), same = DATA.conts ? rest.filter(i => i.reg === t.reg) : [];
+  const rest = FULL.filter(i => i !== t), same = DATA.conts ? rest.filter(i => i.reg === t.reg) : [];
   const out = [t];
   for (const i of [...shuf(same), ...shuf(rest.filter(i => !same.includes(i)))]) if (out.length < 4 && !out.some(o => clash(o, i))) out.push(i);
   return shuf(out);
@@ -1099,8 +1116,10 @@ function twinRound() {
   }
   return out;
 }
-function placeReset() {
-  order = items.map((_, i) => i).filter(i => items[i].ask !== false);
+function placeReset(only) {
+  if (!TWIN) { pool.length = 0; pool.push(...(only || FULL)); document.getElementById('tot').textContent = pool.length; chipCounts(); }   // the full pool, or just the misses
+  const inPool = new Set(pool);
+  order = items.map((_, i) => i).filter(i => inPool.has(items[i]));
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   if (TWIN) { order = twinRound(); pool.length = 0; pool.push(...order.map(i => items[i])); document.getElementById('tot').textContent = pool.length; }
   pos = 0; tries = 0; lastKm = null; hot(''); clearTimeout(nextT); locked = false; queued = null; optsEl.hidden = false; showTarget();

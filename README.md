@@ -112,6 +112,8 @@ feedback, Skip, Give up, Reset, the results card and the saved best work as in p
 flag. The groups are in `src/data/lookalikes.js` (country names exactly as in
 `countries.js`; the build fails on a name that does not match or on a country in two groups).
 
+In the one-target-at-a-time modes (place it, flag on the map, flags, learn, currencies, pick the flag / currency) the results card has a **Practise misses (N)** button that replays only the places you missed; a practice round never changes the saved best.
+
 In **borders** mode a country is outlined on the map and the map moves to show it and its
 neighbours. Type the names of the countries it shares a land border with (no Enter needed, same strict
 names and ~0.9 s short-name wait); only its neighbours count. Each one turns green; when you have them all
