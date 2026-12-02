@@ -1,6 +1,6 @@
-// Courter service worker. build.js replaces 075c55505a with a hash of everything in docs/,
+// Courter service worker. build.js replaces d5541bafd7 with a hash of everything in docs/,
 // so every change to the site gets a new cache name and the old cache is cleaned up.
-const CACHE = 'courter-075c55505a';
+const CACHE = 'courter-d5541bafd7';
 
 // The app shell: enough to open the home page offline. Quiz pages are big (up to ~1 MB each),
 // so they are not stored up front; each one is kept the first time you open it.

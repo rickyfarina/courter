@@ -206,15 +206,28 @@
   .c.g { fill: var(--gc); stroke: var(--gedge); }
   .c.atoll.g { stroke: var(--gc); stroke-width: var(--asw, 3); }
   .ring.g { stroke: var(--gc); stroke-dasharray: none; stroke-width: var(--rswf, 2); }
-  .hotcold .row { flex-wrap: wrap; }
-  .hotcold .ask { display: flex; flex: 1 1 100%; padding: 6px 12px; font-size: var(--fs-md); border-color: var(--line); }
+  /* hot and cold header: the pill sits in the stats row (moved there by JS), the closeness bar is a thin strip under it */
+  .hotcold .stats { align-items: center; gap: 8px; margin-bottom: 4px; }
+  .hotcold .ask { display: flex; flex: 1 1 auto; padding: 6px 10px; font-size: var(--fs-md); border-color: var(--line); }
+  .hotcold .ask b { flex: 0 1 auto; min-width: 0; }
   .hotcold .ask .hintbtn { margin: -4px -6px -4px auto; min-height: 44px; flex: none; }
   .hotcold .ask .hintbtn[hidden], .hotcold .ask .hinttxt[hidden] { display: none; }
-  .hotcold .ask .hinttxt { margin-left: auto; flex: none; color: var(--ink); font-size: var(--fs-sm); font-weight: 650; white-space: nowrap; }
-  .hotcold .ask.hinted b { flex: 0 1 auto; }
+  .hotcold .ask .hinttxt { flex: 1 1 auto; min-width: 0; color: var(--ink); font-size: var(--fs-sm); font-weight: 650; line-height: 1.2;
+    overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .hotcold .ask.hinted b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* label stays in the DOM, the hint takes its place */
   .hotcold .ask .ico { width: 20px; height: 20px; color: var(--accent); }
+  .hotcold .ask .cty { color: inherit; font-size: inherit; }
+  .hotcold .score { white-space: nowrap; flex: none; }
+  .hotcold .time { flex: none; }
+  @media (max-width: 430px) { .hotcold .ask .cty { display: none; } }
+  @media (max-width: 360px) { .hotcold .score small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }   /* "Guesses" label is spoken, not shown, on the narrowest phones */
+  .hotcold .hotbar { height: 4px; margin: 0 0 var(--sp-2); background: var(--line); border-radius: var(--r-pill); overflow: hidden; }
+  .hotcold .hotbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--h5), var(--h4), var(--h3), var(--h2), var(--h1)); transition: width var(--dur) var(--ease); }
+  /* direction arrow: points from the guess towards the mystery country on the map (rotated inline); decorative, the words carry the meaning */
+  .dir { display: inline-block; width: 14px; height: 14px; vertical-align: -.2em; margin-right: 4px; flex: none; }
+  .grow .gd { display: inline-flex; align-items: center; }
+  .hot .dir { margin: 0 0 0 4px; width: 16px; height: 16px; }
   .hotcold #inp { flex: 1 1 0; }
-  .hotcold .stats .bar i { background: linear-gradient(90deg, var(--h5), var(--h4), var(--h3), var(--h2), var(--h1)); }
   .hotcold .list { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
   .ddate { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
   .resbtns a.btn { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; width: 100%; padding: 0 var(--sp-4);
@@ -949,7 +962,7 @@ if (CPICK) optsEl.setAttribute('aria-label', 'Currency choices');
 if (LEARN) askEl.querySelector('span').textContent = `Which ${DATA.thing} is outlined?`;
 if (FLAGS) { flagImg = new Image(); flagImg.alt = 'Flag to identify'; flagImg.id = 'flag'; flagImg.decoding = 'async'; askEl.append(flagImg); }
 function current() { return over ? null : items[order[pos]] || null; }   // order holds indexes into items, pool members only
-const ICON = { check: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', close: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>', arrowUp: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', thermometer: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>' };
+const ICON = { check: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', close: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>', arrowUp: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', thermometer: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>', arrowRight: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg>' };
 // The status line. `sr` ({pre, post}) adds screen-reader-only words around the visible text, e.g. the running count.
 function hot(txt, cls, icon, deg, sr) {
   hotEl.textContent = txt;
@@ -1431,10 +1444,22 @@ function distKm(a, b) {
   return DATA.dist[i * NQ - i * (i + 1) / 2 + (j - i - 1)];
 }
 const kmText = d => d === 0 ? 'Borders it' : d.toLocaleString('en-US') + ' km';
+// Direction from a guess to the mystery country as drawn on the map (screen y grows downward): angle in degrees (0 = east, 90 = south) and compass word.
+const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+function dirTo(it) {
+  const deg = Math.atan2(hotTarget.cy - it.cy, hotTarget.cx - it.cx) * 180 / Math.PI;
+  return { deg, word: COMPASS[(Math.round(deg / 45) + 8) % 8] };
+}
+// The decorative arrow icon, rotated to point at the mystery country (colour: currentColor of its parent)
+function dirIcon(it) {
+  const s = document.createElement('span'); s.innerHTML = ICON.arrowRight; const svg = s.firstChild;
+  svg.classList.add('dir'); svg.style.transform = `rotate(${dirTo(it).deg.toFixed(1)}deg)`; svg.dataset.deg = dirTo(it).deg.toFixed(1);
+  return svg;
+}
 function hotTip(it) {
   if (it.found) return it.name + ' — the mystery country';
   if (it.revealed) return it.name + ' — the answer';
-  return it.name + ' — ' + kmText(it.gd);
+  return it.name + ' — ' + (it.gd > 0 && hotTarget ? `${kmText(it.gd)} ${dirTo(it).word}` : kmText(it.gd));
 }
 // ---------- daily challenge ----------
 // One puzzle per local calendar day, the same for everyone. The mystery country is NOT random: the 197 ids are sorted,
@@ -1528,7 +1553,11 @@ function renderGuesses() {
     b.className = 'grow' + (g.kind === 'win' ? ' win' : g.kind === 'lost' ? ' lost' : ' b' + g.band) + (g.n === freshN && g.kind !== 'lost' ? ' new' : '');
     const sw = document.createElement('i'); sw.className = 'sw';
     const nm = document.createElement('span'); nm.className = 'gn'; nm.textContent = g.it.name;
-    const ds = document.createElement('span'); ds.className = 'gd'; ds.textContent = g.kind === 'win' ? 'Found it' : g.kind === 'lost' ? 'The answer' : kmText(g.d);
+    const ds = document.createElement('span'); ds.className = 'gd';
+    const arrow = g.kind === 'guess' && g.d > 0;
+    if (arrow) ds.append(dirIcon(g.it));
+    ds.append(g.kind === 'win' ? 'Found it' : g.kind === 'lost' ? 'The answer' : kmText(g.d));
+    if (g.kind === 'guess') b.setAttribute('aria-label', g.d > 0 ? `${g.it.name}, ${g.d.toLocaleString('en-US')} km, ${dirTo(g.it).word}` : `${g.it.name}, borders it`);
     b.append(sw, nm, ds);
     const li = document.createElement('div'); li.setAttribute('role', 'listitem'); li.append(b); listEl.append(li);
   }
@@ -1543,7 +1572,9 @@ listEl.addEventListener('click', e => {
   hadFocusHot = false;
 });
 function hotMsg(txt, band, it) {
-  hot(txt, '', 'thermometer', 0, { pre: it.name + ': ' }); const ic = hotEl.firstChild; if (ic && ic.style) ic.style.color = `var(--h${band})`;
+  const far = it.gd > 0;
+  hot(txt, '', 'thermometer', 0, { pre: it.name + ': ', post: far ? ', to the ' + dirTo(it).word : '' }); const ic = hotEl.firstChild; if (ic && ic.style) ic.style.color = `var(--h${band})`;
+  if (far) hotEl.append(dirIcon(it));
 }
 function paint(it, band) {
   for (const e of [it.el, it.ring]) if (e) { e.classList.remove('b0', 'b1', 'b2', 'b3', 'b4', 'b5'); e.classList.add('g', 'b' + band); }
@@ -1647,7 +1678,10 @@ function hotShareText() {
     (lastRes.hint ? ' (with hint)' : '') + '\n' + rows.join('\n') + '\n' + (/^https?:/.test(location.href) ? location.href + '\n' : '');
 }
 if (HOT) {
-  const ask = document.getElementById('ask'); ask.querySelector('span').innerHTML = ICON.thermometer; targetEl.textContent = 'Mystery country';
+  const ask = document.getElementById('ask'); ask.querySelector('span').innerHTML = ICON.thermometer; targetEl.innerHTML = 'Mystery<span class="cty"> country</span>';
+  // header: the pill moves into the stats row (between the guess count and the timer); the closeness bar becomes a thin strip under that row
+  const stats = document.querySelector('.stats'); stats.insertBefore(ask, timeEl);
+  const strip = bar.parentNode; strip.className = 'hotbar'; stats.after(strip);
   hotReset();
   if (DAILY) {
     const h = document.getElementById('title'), d = new Date(DAILY_DATE + 'T12:00:00');
