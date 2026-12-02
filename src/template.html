@@ -153,6 +153,12 @@
     border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); pointer-events: none; }
   @media (min-width: 700px) { .opt img { height: 72px; } }
   .cpick .opt { min-height: 56px; padding: var(--sp-2); font-size: 17px; font-weight: 650; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+  /* short portrait phones (iPhone SE): the four flags share one row so the map keeps its room; currency pick and size compare keep their layout */
+  @media (max-height: 700px) and (max-width: 699px) {
+    .flagpick .opts:not([hidden]) { grid-template-columns: repeat(4, 1fr); gap: var(--sp-1); margin-top: var(--sp-1); }
+    .flagpick .opt { min-height: 52px; padding: var(--sp-1) 2px; }
+    .flagpick .opt img { height: 40px; width: auto; max-width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+  }
   .opt.ok { border-color: var(--found); background: color-mix(in srgb, var(--found) 28%, var(--card)); animation: optpulse .3s var(--ease); }
   .opt.no { border-color: var(--miss); background: color-mix(in srgb, var(--miss) 28%, var(--card)); animation: shake .25s; }
   @keyframes optpulse { 40% { transform: scale(1.05); } }
@@ -373,6 +379,7 @@ const SIZE = DATA.mode === 'sizearea' || DATA.mode === 'sizepop';   // "size com
 const SIZE_METRIC = DATA.mode === 'sizepop' ? 'pop' : 'area';
 if (SIZE) document.body.classList.add('fpick', 'size');
 if (CPICK) document.body.classList.add('cpick');
+if (FPICK && !CPICK) document.body.classList.add('flagpick');   // flag choices only (not currency text, not size compare): compact one-row layout on short phones
 document.getElementById('title').textContent = DATA.heading;
 inp.placeholder = DATA.placeholder;
 svg.setAttribute('aria-label', 'Map of ' + DATA.title);   // the individual countries stay unlabelled: there are too many, and the quiz would be given away
@@ -449,6 +456,10 @@ function fitSize() {
   const natural = cw * H / W;
   let h = natural;
   if (ih > iw && iw < 700) { const sm = HOT || TYPED || FPICK || BORD || SIZE, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
+  if (FPICK && !CPICK && ih > iw && iw < 700 && ih <= 700) {   // compact flag pick (one row of flags): the map takes the room the header gave back, down to the bottom of the screen
+    const top = svg.getBoundingClientRect().top + window.scrollY;
+    h = Math.min(Math.max(h, ih - top - 14), .62 * ih);
+  }
   svg.style.height = Math.round(h) + 'px';
   document.documentElement.style.scrollPaddingTop = (document.querySelector('.top').offsetHeight + 8) + 'px';   // keyboard focus never lands under the sticky header
   aspect = (svg.clientHeight || h) / (svg.clientWidth || cw);

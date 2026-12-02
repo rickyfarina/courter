@@ -1122,6 +1122,7 @@ async function testFlagpickPage(page, file, fails) {
 
   // layout and wording
   const first = await cur();
+  const vpz = page.viewportSize(), compactVp = vpz.height <= 700 && vpz.width < 700;   // short phones get the one-row flag layout
   const lay = await page.evaluate(() => ({
     inp: getComputedStyle(inp).display, ask: document.getElementById('ask').innerText.replace(/\s+/g, ' ').trim(),
     bs: [...document.querySelectorAll('#opts button')].map(b => { const r = b.getBoundingClientRect(), i = b.querySelector('img').getBoundingClientRect(), bd = getComputedStyle(b.querySelector('img')).borderTopWidth;
@@ -1133,10 +1134,10 @@ async function testFlagpickPage(page, file, fails) {
   if (lay.bs.length !== 4) fails.push(`${file}: ${lay.bs.length} option buttons`);
   lay.bs.forEach((b, i) => {
     if (b.label !== `Flag option ${i + 1}`) fails.push(`${file}: option ${i + 1} aria-label is "${b.label}"`);
-    if (b.h < 64) fails.push(`${file}: option ${i + 1} is ${b.h}px tall`);
+    if (b.h < (compactVp ? 44 : 64)) fails.push(`${file}: option ${i + 1} is ${b.h}px tall`);
     if (Math.abs(b.iw / b.ih - 4 / 3) > .05 || b.bd !== '1px') fails.push(`${file}: option ${i + 1} flag is ${b.iw}x${b.ih}, border ${b.bd}`);
   });
-  if (new Set(lay.bs.map(b => b.x)).size !== 2 || new Set(lay.bs.map(b => b.y)).size !== 2) fails.push(`${file}: options are not a 2x2 grid`);
+  if (compactVp ? new Set(lay.bs.map(b => b.y)).size !== 1 || new Set(lay.bs.map(b => b.x)).size !== 4 : new Set(lay.bs.map(b => b.x)).size !== 2 || new Set(lay.bs.map(b => b.y)).size !== 2) fails.push(`${file}: options are not a ${compactVp ? 'row of four' : '2x2 grid'}`);
   if (lay.live !== 'polite') fails.push(`${file}: #hot is not aria-live polite`);
   for (const id of ['give', 'quit', 'reset']) { const b = await page.locator('#' + id).boundingBox(); if (!b || b.height < 44) fails.push(`${file}: #${id} is under 44px tall`); }
   const map = await page.locator('#svg').boundingBox(), vh = page.viewportSize().height;
@@ -1920,7 +1921,29 @@ async function testTwoRowHeader(browser, fails) {
     n++;
     if (m.btns.some(b => b.top >= m.inp.bottom - 1)) fails.push('europe-learn.html: desktop should keep the input and buttons on one row');
   });
-  return `${n} header layouts (iPhone 14 Pro, desktop)`;
+  // pick the flag, compact layout: short phone (375x667) puts the four flags in one row; a tall phone keeps the 2x2 grid
+  for (const [vp, compact] of [[{ width: 375, height: 667 }, true], [{ width: 393, height: 852 }, false]]) {
+    const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+    const pg = await ctx.newPage();
+    await pg.goto('file://' + path.join(DOCS, 'world-flagpick.html'));
+    await pg.waitForTimeout(300);
+    const m = await pg.evaluate(() => ({
+      bs: [...document.querySelectorAll('#opts button')].map(b => { const r = b.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), h: r.height }; }),
+      map: document.getElementById('svg').getBoundingClientRect().height, sw: document.documentElement.scrollWidth, iw: window.innerWidth,
+    }));
+    await ctx.close();
+    n++;
+    const tag = `world-flagpick.html at ${vp.width}x${vp.height}`;
+    if (m.bs.length !== 4) { fails.push(`${tag}: ${m.bs.length} option buttons`); continue; }
+    if (m.sw > m.iw) fails.push(`${tag}: page scrolls sideways (${m.sw} > ${m.iw})`);
+    const ys = new Set(m.bs.map(b => b.y)).size, xs = new Set(m.bs.map(b => b.x)).size;
+    if (compact) {
+      if (ys !== 1 || xs !== 4) fails.push(`${tag}: flags are not in one row of four`);
+      if (m.bs.some(b => b.h < 44)) fails.push(`${tag}: a flag button is under 44 px tall (${m.bs.map(b => Math.round(b.h))})`);
+      if (m.map < 300) fails.push(`${tag}: map is only ${Math.round(m.map)} px tall (the old layout gave 253)`);
+    } else if (ys !== 2 || xs !== 2) fails.push(`${tag}: tall phones must keep the 2x2 grid`);
+  }
+  return `${n} header layouts (iPhone 14 Pro, desktop, short + tall flag pick)`;
 }
 
 async function testA11y(browser, fails) {
