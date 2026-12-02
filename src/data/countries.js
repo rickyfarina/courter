@@ -253,7 +253,7 @@ const CURRENCY_SYMBOL = {
   RWF: 'FRw', STN: 'Db', SCR: 'SR', SLE: 'Le', SOS: 'Sh', ZAR: 'R', SSP: 'SS£', SDG: 'SD£', TZS: 'TSh', TND: 'DT',
   UGX: 'USh', ZMW: 'ZK', ZWG: 'ZiG', ALL: 'L', BYN: 'Br', BAM: 'KM', CZK: 'Kč', DKK: 'kr', HUF: 'Ft', ISK: 'kr',
   MDL: 'L', MKD: 'den', NOK: 'kr', PLN: 'zł', RON: 'lei', RUB: '₽', RSD: 'din.', SEK: 'kr', UAH: '₴', GBP: '£',
-  AFN: 'Af', AMD: 'AMD', AZN: '₼', BHD: 'BD', BDT: 'Tk', BTN: 'Nu.', BND: 'BN$', KHR: '៛', CNY: '¥', GEL: '₾',
+  AFN: 'Af', AMD: 'AMD', AZN: '₼', BHD: 'BD', BDT: 'Tk', BTN: 'Nu.', BND: 'BN$', KHR: 'KHR', CNY: '¥', GEL: '₾',
   INR: '₹', IDR: 'Rp', IRR: 'IRR', IQD: 'ID', ILS: '₪', JPY: '¥', JOD: 'JD', KZT: '₸', KWD: 'KD', KGS: 'KGS',
   LAK: '₭', LBP: 'L£', MYR: 'RM', MVR: 'Rf', MNT: '₮', MMK: 'K', NPR: 'Rs', KPW: '₩', OMR: 'RO', PKR: 'Rs',
   PHP: '₱', QAR: 'QR', SAR: 'SR', SGD: 'S$', KRW: '₩', LKR: 'Rs', SYP: '£S', TWD: 'NT$', TJS: 'SM', THB: '฿',
