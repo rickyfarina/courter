@@ -14,6 +14,7 @@
 // The "place it" pages get their own check: tapping each target in turn must reach 100%.
 // The "flags" pages (*-flags.html) are played through by typing each shown flag's country, plus checks for wrong
 // countries, the Niger / Nigeria wait, Skip, Give up, Reset and that every flag image loads (see testFlagsPage).
+// The "look-alike flags" page (world-flagtwins.html) plays 20-country rounds of look-alike groups (see testFlagtwinsPage).
 // The "pick the flag" pages (*-flagpick.html) are played by clicking the right one of 4 flag buttons each time, with checks
 // on the options (4 distinct, one correct), a wrong pick, Skip, Give up, Reset and the layout (see testFlagpickPage).
 // The "currencies" pages (*-currency.html) show a currency unit as text and you type its country; only units used by one
@@ -398,7 +399,7 @@ const chipState = page => page.evaluate(() => [...document.querySelectorAll('#co
 // Fresh page: sum of the continent totals must equal the page's own #tot (counters only exist in progressive modes).
 async function testChipTotals(page, file, fails) {
   const mode = await page.evaluate(() => DATA.mode);
-  if (['hotcold', 'daily', 'borders', 'sizearea', 'sizepop'].includes(mode)) {
+  if (['hotcold', 'daily', 'borders', 'flagtwins', 'sizearea', 'sizepop'].includes(mode)) {
     if ((await chipState(page)).some(c => c.cc)) fails.push(`${file}: continent counters must not show in ${mode} mode`);
     return;
   }
@@ -1226,6 +1227,89 @@ async function testFlagpickPage(page, file, fails) {
   const slug = file.replace(/\.html$/, ''), rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + slug) || 'null');
   if (!rec || rec.best !== total || rec.total !== total) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
   return `${played} flags picked to ${fin}/${total}`;
+}
+
+// "Look-alike flags" (world-flagtwins.html): pick-the-flag where the choices are the target's look-alike group (src/data/lookalikes.js).
+// A round is 20 countries, none twice; 2 to 4 choices, never padded with outsiders. Plays a round to 20/20, checks a wrong pick,
+// and checks the layout (no horizontal scroll, readable flags, wide buttons) on 375x667 and 390x844.
+async function testFlagtwinsPage(page, file, fails) {
+  const data = await page.evaluate(() => DATA), LOOK = require('../src/data/lookalikes');
+  const dlg = page.locator('[role=dialog]'), ROUND = 20;
+  const byName = Object.fromEntries(data.quiz.map(x => [x.name, x])), byFlag = Object.fromEntries(data.quiz.map(x => [x.flag, x]));
+  const groupOf = name => LOOK.find(g => g.includes(name));
+  const q = id => data.quiz.find(x => x.id === id);
+  const score = async () => Number(await page.locator('#n').textContent());
+  const cur = () => page.evaluate(() => current() && current().id);
+  const st = id => page.evaluate(id => ({ found: byId[id].found, revealed: byId[id].revealed, cls: byId[id].el.getAttribute('class') }), id);
+  const status = async () => ((await page.locator('#hot').textContent()) || '').trim();
+  const srcs = () => page.$$eval('#opts button img', is => is.map(i => i.getAttribute('src')));
+  const nextFrom = (id, ms) => page.waitForFunction(id => (current() && current().id) !== id, id, { timeout: ms }).then(() => true, () => false);
+  if (data.round !== ROUND || data.quiz.some(x => x.ask && !LOOK.flat().includes(x.name))) fails.push(`${file}: data has round ${data.round} or asks a country outside the look-alike groups`);
+  if (Number(await page.locator('#tot').textContent()) !== ROUND) fails.push(`${file}: total shows ${await page.locator('#tot').textContent()}, expected ${ROUND}`);
+
+  // (a) layout at two phone sizes (a fresh page each)
+  for (const vp of [{ width: 375, height: 667 }, { width: 390, height: 844 }]) {
+    const ctx = await page.context().browser().newContext({ viewport: vp, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+    const p2 = await ctx.newPage();
+    await p2.goto(page.url());
+    const seen = new Set();
+    for (let i = 0; i < 12; i++) {
+      const m = await p2.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth,
+        bs: [...document.querySelectorAll('#opts button')].map(b => { const r = b.getBoundingClientRect(), im = b.querySelector('img').getBoundingClientRect(); return { y: Math.round(r.y), w: r.width, h: r.height, ih: im.height, iw: im.width, right: r.right }; }),
+        map: (() => { const r = document.getElementById('svg').getBoundingClientRect(); return { top: r.top, h: r.height }; })(), vh: innerHeight }));
+      seen.add(m.bs.length);
+      if (m.sw > m.iw) fails.push(`${file} at ${vp.width}x${vp.height}: horizontal scroll (${m.sw} > ${m.iw})`);
+      if (m.bs.some(b => b.ih < 40 || b.right > m.iw + 1)) fails.push(`${file} at ${vp.width}x${vp.height}: a flag is under 40 px tall or off screen (${m.bs.map(b => Math.round(b.ih) + 'px').join(', ')})`);
+      if (vp.height <= 700 && new Set(m.bs.map(b => b.y)).size !== 1) fails.push(`${file} at ${vp.width}x${vp.height}: ${m.bs.length} choices are not in one row`);
+      if (m.bs.length < 4 && m.bs.some(b => b.w < 90)) fails.push(`${file} at ${vp.width}x${vp.height}: ${m.bs.length} choices are only ${Math.round(Math.min(...m.bs.map(b => b.w)))} px wide`);
+      if (m.map.h < 150 || m.map.top + 150 > m.vh) fails.push(`${file} at ${vp.width}x${vp.height}: map is ${Math.round(m.map.h)} px tall, top ${Math.round(m.map.top)}`);
+      await p2.evaluate(() => reset());
+    }
+    if (vp.height <= 700) {   // the map fills down to the bottom of the screen
+      const m = await p2.evaluate(() => { const r = document.getElementById('svg').getBoundingClientRect(); return { b: r.bottom, vh: innerHeight }; });
+      if (m.b < m.vh - 40) fails.push(`${file} at ${vp.width}x${vp.height}: map ends at ${Math.round(m.b)} of ${m.vh}, not filling the space`);
+    }
+    await ctx.close();
+  }
+
+  // (b) wrong pick: counted as missed, status names the flag's country, then the right one still works
+  await page.evaluate(() => reset());
+  const t1 = await cur(), n1 = q(t1).name, s1 = await srcs(), wrongSrc = s1.find(x => x !== q(t1).flag), wi = s1.indexOf(wrongSrc);
+  await page.click(`#opts button:nth-child(${wi + 1})`);
+  const w = await st(t1);
+  if (!w.revealed || !/\bmiss\b/.test(w.cls) || w.found || await score()) fails.push(`${file}: wrong pick did not count as a miss (${w.cls})`);
+  if (await status() !== `That was the flag of ${byFlag[wrongSrc].name}`) fails.push(`${file}: wrong pick status "${await status()}"`);
+  if (!(await nextFrom(t1, 2500))) fails.push(`${file}: no next question after a wrong pick`);
+
+  // (c) full rounds: every question's choices are exactly its group (2-4 flags, target included, no outsiders, no padding),
+  // no country twice, key shortcuts work with fewer than 4 choices; round 2 must play to 20/20 with the saved best updated
+  let played = 0, sizes = new Set();
+  for (let round = 0; round < 2; round++) {
+    await page.evaluate(() => reset());
+    const asked = [];
+    for (let i = 0; i < ROUND; i++) {
+      const id = await cur();
+      if (!id) { fails.push(`${file}: round ${round + 1}: ran out of questions after ${i}`); break; }
+      const t = q(id), s = await srcs(), grp = groupOf(t.name), want = grp.map(n => byName[n].flag).sort();
+      sizes.add(s.length);
+      if (!grp || JSON.stringify([...s].sort()) !== JSON.stringify(want)) { fails.push(`${file}: ${t.name}: choices are ${s.map(x => byFlag[x].name).join(', ')}, expected the group ${grp && grp.join(', ')}`); break; }
+      if (asked.includes(id)) { fails.push(`${file}: ${t.name} was asked twice in round ${round + 1}`); break; }
+      asked.push(id);
+      const ri = s.indexOf(t.flag), before = await score();
+      if (i % 3 === 2) await page.keyboard.press(String(ri + 1)); else await page.click(`#opts button:nth-child(${ri + 1})`);
+      played++;
+      if (i < ROUND - 1 && !(await nextFrom(id, 2000))) { fails.push(`${file}: stuck after ${t.name}`); break; }
+      if (await score() !== before + 1) { fails.push(`${file}: ${t.name} did not score`); break; }
+    }
+    if (round === 0) { await dlg.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {}); await page.keyboard.press('Escape'); }
+  }
+  await dlg.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  const fin = await score(), txt = (await dlg.textContent()) || '';
+  if (fin !== ROUND || !txt.includes(`${ROUND} / ${ROUND}`) || !txt.includes('Perfect')) fails.push(`${file}: final score ${fin}/${ROUND}, results "${txt.slice(0, 90)}"`);
+  const rec = JSON.parse(await page.evaluate(k => localStorage.getItem(k), 'courter:best:' + file.replace(/\.html$/, '')) || 'null');
+  if (!rec || rec.best !== ROUND || rec.total !== ROUND) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
+  if (![...sizes].every(n => n >= 2 && n <= 4) || !sizes.has(2) && !sizes.has(3)) fails.push(`${file}: choice counts seen were ${[...sizes].join(', ')}`);
+  return `${played} flags picked in 2 rounds (choice counts ${[...sizes].sort().join('/')}), 20/20`;
 }
 
 // "Currencies" pages (*-currency.html): the prompt is a currency unit (text); type the country that uses it.
@@ -2234,6 +2318,8 @@ async function testPWA(browser, fails) {
       const a = page.locator(`a[data-slug="${slug}"]`);
       if (await a.count() !== 1 || (await a.locator('.rl').textContent()) !== label || (await a.locator('.rs').textContent()).trim() !== '15 pairs a round' || await a.getAttribute('data-total') !== '15') fails.push(`index.html: Size compare card for ${slug} is wrong`);
     }
+    { const a = page.locator('a[data-slug="world-flagtwins"]');
+      if (await a.count() !== 1 || (await a.locator('.rl').textContent()) !== 'World' || (await a.locator('.rs').textContent()).trim() !== '20 flags a round' || await a.getAttribute('data-total') !== '20' || (await a.evaluate(x => x.closest('section').querySelector('h2').textContent)) !== 'Flags') fails.push('index.html: Look-alike flags card is wrong'); }
     if ((await page.locator('#g10').textContent()) !== 'Size compare' || await page.locator('#g10').evaluate(h => h.closest('section').previousElementSibling.querySelector('h2').textContent) !== 'Borders') fails.push('index.html: Size compare card is not right after Borders');
     await page.close();
 
@@ -2339,9 +2425,9 @@ async function testPWA(browser, fails) {
       const mode = await page.evaluate(() => DATA.mode);
       if (await page.evaluate(() => !!DATA.conts)) await testChipTotals(page, file, mine);
       const chipSummary = file === 'world.html' ? await testWorldChips(page, file, mine) : '';
-      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'flagplace' ? await testFlagplacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'sizearea' || mode === 'sizepop' ? await testSizePage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'flagplace' ? await testFlagplacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'flagtwins' ? await testFlagtwinsPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'sizearea' || mode === 'sizepop' ? await testSizePage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
       summary += chipSummary;
-      if (mode !== 'place' && mode !== 'flagplace' && summary && ZOOM_PAGES.includes(file) && !['hotcold','flags','flagpick','currency','currpick','sizearea','sizepop','learn','borders'].includes(mode)) summary += await testZoom(page, file, mine);
+      if (mode !== 'place' && mode !== 'flagplace' && summary && ZOOM_PAGES.includes(file) && !['hotcold','flags','flagpick','flagtwins','currency','currpick','sizearea','sizepop','learn','borders'].includes(mode)) summary += await testZoom(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);

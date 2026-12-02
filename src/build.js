@@ -15,6 +15,7 @@ const topojson = require('topojson-client');
 const d3 = require('d3-geo');
 const REGIONS = require('./regions');
 const COUNTRIES = require('./data/countries');
+const LOOKALIKES = require('./data/lookalikes');   // groups of look-alike flags (country names), for the flagtwins page
 const STATES = require('./data/us-states');
 const { norm } = require('./match');
 const ICONS = require('./icons');
@@ -262,6 +263,7 @@ const MODES = {
   flagplace: { answer: e => e.name, aliases: () => [] },          // world regions only: the page shows a flag; tap its country on the map (place-it with a flag prompt)
   flags: { answer: e => e.name, aliases: e => e.aliases },        // countries only: the page shows a flag, you type its country
   flagpick: { answer: e => e.name, aliases: () => [] },           // countries only: the page names a country (highlighted on the map), you pick its flag from 4
+  flagtwins: { answer: e => e.name, aliases: () => [] },          // world only: pick-the-flag with look-alike flags as the choices; a round is 20 countries from src/data/lookalikes.js
   currency: { answer: e => e.name, aliases: e => e.aliases },     // countries only: the page shows a currency unit as text, you type the country that uses it
   currpick: { answer: e => e.name, aliases: () => [] },           // countries only: the page names a country (highlighted on the map), you pick its currency from 4
   learn: { answer: e => e.name, aliases: e => e.aliases },        // one place is outlined on the map; you type its name
@@ -316,6 +318,13 @@ function pageMeta(key, mode) {
     heading: `${R.title} \u2014 Pick the Flag`,
     placeholder: '', noun: 'flags',
     hint: `A country is named at the top and outlined on the map. Tap its flag from the four choices (or press 1 to 4). A wrong pick shows which country that flag belongs to and counts as missed; Skip shows the right flag and counts as missed; Give up ends the quiz. ${zoom} ${R.note || ''}`.trim(),
+  };
+  if (mode === 'flagtwins') return {
+    file: `${key}-flagtwins.html`,
+    title: 'Look-alike Flags',
+    heading: `${R.title} \u2014 Look-alike Flags`,
+    placeholder: '', noun: 'flags',
+    hint: `A country is named at the top and outlined on the map. Tap its flag, but the choices are flags that look alike (the blue-yellow-red stripes of Chad and Romania, say), so look closely. Each round is 20 countries, and a country never comes up twice. A group can have 2, 3 or 4 flags, so you may see fewer than four choices. Use the number keys 1 to 4 if you like. A wrong pick shows which country that flag belongs to and counts as missed; Skip shows the right flag and counts as missed; Give up ends the quiz. ${zoom} ${R.note || ''}`.trim(),
   };
   if (mode === 'currency') return {
     file: `${key}-currency.html`,
@@ -381,9 +390,23 @@ function buildPage(key, geo, entries, mode, dist) {
   // draws every country; the others carry ask: false and never count.
   const unitCount = {};
   for (const e of entries) unitCount[e.currencyUnit] = (unitCount[e.currencyUnit] || 0) + 1;
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'daily', 'flags', 'flagplace', 'flagpick', 'learn', 'currency', 'currpick', 'borders', ...SIZE_MODES].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagplace' || mode === 'flagpick' || SIZE_MODES.includes(mode) ? { flag: e.flag } : {}),
+  // Look-alike flags: every country in src/data/lookalikes.js must exist and sit in one group only (the page asks members only).
+  const lookGroup = {};
+  if (mode === 'flagtwins') {
+    const known = new Set(entries.map(e => e.name));
+    LOOKALIKES.forEach((g, gi) => {
+      if (g.length < 2 || g.length > 4) throw new Error(`lookalikes group ${gi + 1} has ${g.length} countries (need 2 to 4)`);
+      for (const n of g) {
+        if (!known.has(n)) throw new Error(`lookalikes.js: "${n}" is not a country in countries.js`);
+        if (lookGroup[n] !== undefined) throw new Error(`lookalikes.js: "${n}" is in two groups`);
+        lookGroup[n] = gi;
+      }
+    });
+    if (Object.keys(lookGroup).length < 20) throw new Error('lookalikes.js: fewer than 20 countries, a round needs 20');
+  }
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'daily', 'flags', 'flagplace', 'flagpick', 'flagtwins', 'learn', 'currency', 'currpick', 'borders', ...SIZE_MODES].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagplace' || mode === 'flagpick' || mode === 'flagtwins' || SIZE_MODES.includes(mode) ? { flag: e.flag } : {}),
     ...(mode === 'sizearea' || mode === 'sizepop' ? { area: e.area, pop: e.pop } : {}),
-    ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currpick' ? { currencySymbol: e.currencySymbol } : {}), ...(mode === 'currency' ? { ask: unitCount[e.currencyUnit] === 1 } : {}), ...(mode === 'borders' ? { nb: BORDERS[e.id] } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
+    ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currpick' ? { currencySymbol: e.currencySymbol } : {}), ...(mode === 'currency' ? { ask: unitCount[e.currencyUnit] === 1 } : {}), ...(mode === 'flagtwins' ? { ask: lookGroup[e.name] !== undefined, grp: lookGroup[e.name] } : {}), ...(mode === 'borders' ? { nb: BORDERS[e.id] } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
   const seen = {};
@@ -402,6 +425,7 @@ function buildPage(key, geo, entries, mode, dist) {
   // Hot and cold: border distances in km (rounded to 10; 0 = borders it) for each pair i < j in quiz order,
   // row by row: index of (i, j) is i * n - i * (i + 1) / 2 + (j - i - 1).
   if (mode === 'hotcold' || mode === 'daily') data.dist = dist;
+  if (mode === 'flagtwins') data.round = 20;
   const html = withTheme(TEMPLATE)
     .replace('__TITLE__', () => meta.title)
     .replace('__DESCRIPTION__', () => `${meta.title}: a free geography quiz from Courter. Plays on your phone, works offline, no sign-up.`)
@@ -409,7 +433,7 @@ function buildPage(key, geo, entries, mode, dist) {
     .replace('__DATA__', () => JSON.stringify(data));
   fs.writeFileSync(path.join(OUT, meta.file), html);
   console.log(`${meta.file.padEnd(24)} ${String(asked).padStart(3)} places  ${String(Math.round(html.length / 1024)).padStart(5)} KB`);
-  return { key, mode, file: meta.file, count: mode === 'borders' ? quiz.filter(q => q.nb.length >= 2).length : SIZE_MODES.includes(mode) ? 15 : asked, title: meta.title };
+  return { key, mode, file: meta.file, count: mode === 'flagtwins' ? 20 : mode === 'borders' ? quiz.filter(q => q.nb.length >= 2).length : SIZE_MODES.includes(mode) ? 15 : asked, title: meta.title };
 }
 
 function buildMap(key) {
@@ -417,7 +441,7 @@ function buildMap(key) {
   if (new Set(ids).size !== ids.length) throw new Error(`${key}: duplicate ids`);
   const geo = key === 'us' ? usGeometry(R, ids) : countryGeometry(R, ids);
   let dist = null;
-  return Object.keys(MODES).filter(m => ((m !== 'hotcold' && m !== 'daily' && m !== 'borders' && !SIZE_MODES.includes(m)) || key === 'world') && !(key === 'us' && ['flags', 'flagplace', 'flagpick', 'currency', 'currpick'].includes(m))).map(mode => {
+  return Object.keys(MODES).filter(m => ((m !== 'hotcold' && m !== 'daily' && m !== 'borders' && m !== 'flagtwins' && !SIZE_MODES.includes(m)) || key === 'world') && !(key === 'us' && ['flagtwins', 'flags', 'flagplace', 'flagpick', 'currency', 'currpick'].includes(m))).map(mode => {
     if ((mode === 'hotcold' || mode === 'daily') && !dist) {
       const t0 = Date.now(); dist = borderDistances(geo.geoms, ids);
       console.log(`border distances: ${ids.length} countries, ${dist.refined} refined pairs, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -429,9 +453,9 @@ function buildMap(key) {
 
 // ---------- home page ----------
 function buildIndex(pages) {
-  const noun = p => p.mode === 'capitals' ? p.mode : p.mode === 'flags' || p.mode === 'flagpick' || p.mode === 'flagplace' ? 'flags' : p.mode === 'currency' || p.mode === 'currpick' ? (p.mode === 'currency' ? 'currencies' : 'countries') : p.key === 'us' ? 'states' : 'countries';
+  const noun = p => p.mode === 'capitals' ? p.mode : p.mode === 'flags' || p.mode === 'flagpick' || p.mode === 'flagtwins' || p.mode === 'flagplace' ? 'flags' : p.mode === 'currency' || p.mode === 'currpick' ? (p.mode === 'currency' ? 'currencies' : 'countries') : p.key === 'us' ? 'states' : 'countries';
   const link = p => `<a class="rb${p.key === 'world' && !SIZE_MODES.includes(p.mode) ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}"${p.mode === 'hotcold' ? ' data-lower="1"' : ''}>` +
-    `<span class="rl">${p.label}</span><span class="rs">${p.mode === 'borders' ? '10 countries a round' : SIZE_MODES.includes(p.mode) ? '15 pairs a round' : `${p.count} ${noun(p)}`}</span></a>`;
+    `<span class="rl">${p.label}</span><span class="rs">${p.mode === 'borders' ? '10 countries a round' : p.mode === 'flagtwins' ? '20 flags a round' : SIZE_MODES.includes(p.mode) ? '15 pairs a round' : `${p.count} ${noun(p)}`}</span></a>`;
   const label = p => SIZE_MODES.includes(p.mode) ? (p.mode === 'sizearea' ? 'By area' : 'By population') : p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states', learn: 'US states' })[p.mode] : REGIONS[p.key].title;
   const order = ['world', ...COUNTRY_REGIONS];
   const group = (mode, keys) => keys.map(k => pages.find(p => p.key === k && p.mode === mode)).filter(Boolean).map(p => link({ ...p, label: label(p) })).join('\n      ');
@@ -444,6 +468,7 @@ function buildIndex(pages) {
     .replace('__HOTCOLD__', () => group('hotcold', ['world']))
     .replace('__FLAGS__', () => group('flags', order))
     .replace('__FLAGPICK__', () => group('flagpick', order))
+    .replace('__FLAGTWINS__', () => group('flagtwins', ['world']))
     .replace('__FLAGPLACE__', () => group('flagplace', order))
     .replace('__CURRENCY__', () => group('currency', order))
     .replace('__CURRPICK__', () => group('currpick', order))

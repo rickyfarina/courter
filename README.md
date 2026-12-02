@@ -20,6 +20,7 @@ plain files.
 | Flags | the world + the five regions (`world-flags.html`, `africa-flags.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Flag on the map | the world + the five regions (`world-flagplace.html`, `africa-flagplace.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Pick the flag | the world + the five regions (`world-flagpick.html`, `africa-flagpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
+| Look-alike flags | `world-flagtwins.html` | rounds of 20 countries, choices are look-alike flags |
 | Currencies (name the country) | the world + 4 regions (`world-currency.html`, ...; Oceania skipped). Only currencies used by one country on that map are asked | 60 / 11 / 18 / 11 / 22 |
 | Pick the currency | the world + the five regions (`world-currpick.html`, ...); each of the four choices shows the unit name and its symbol (Forint / Ft) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Learn (name the outlined place) | the six world regions + US states (`world-learn.html`, `us-learn.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 / 50 |
@@ -100,6 +101,16 @@ country green and moves on after about 0.6 s. A wrong pick turns that button red
 shows the right one in green, says which country the wrong flag belongs to, marks
 the country red as a miss, and moves on after about 1.2 s. Skip also counts as
 missed; Give up ends the quiz.
+
+In **look-alike flags** mode (`world-flagtwins.html`, world only) it is pick the flag with the
+hardest choices: the page names a country (outlined, the map glides to it) and the
+choices are the flags that look like its own (Chad, Romania, Andorra and Moldova; Norway,
+Iceland, Finland and Sweden; and so on). A round is 20 countries, each from a random group,
+and a country is never asked twice in a round. A group has 2 to 4 flags, so you see 2, 3
+or 4 buttons (never padded with unrelated flags); keys 1 to 4 pick. Scoring, wrong-pick
+feedback, Skip, Give up, Reset, the results card and the saved best work as in pick the
+flag. The groups are in `src/data/lookalikes.js` (country names exactly as in
+`countries.js`; the build fails on a name that does not match or on a country in two groups).
 
 In **borders** mode a country is outlined on the map and the map moves to show it and its
 neighbours. Type the names of the countries it shares a land border with (no Enter needed, same strict
@@ -233,6 +244,7 @@ src/
   data/
     countries.js    the 197 countries: name, aliases, capital, capital aliases, region, iso2, flag, currency, area, population
     us-states.js    the 50 states: same shape
+    lookalikes.js   groups of look-alike flags for world-flagtwins.html
     NOTES.md        every judgement call about answers and aliases, and why
 test/
   run-tests.js      the Playwright test described above
