@@ -511,6 +511,42 @@ async function testPlacePage(page, file, fails) {
   return `${total} targets placed`;
 }
 
+// "Flag on the map" pages (*-flagplace.html): place it, with a flag as the prompt (never the country's name).
+async function testFlagplacePage(page, file, fails) {
+  const data = await page.evaluate(() => DATA);
+  const total = data.quiz.length, byId = Object.fromEntries(data.quiz.map(q => [q.id, q]));
+  const state = () => page.evaluate(() => { const t = current(); return t && { id: t.id, name: t.name, src: document.getElementById('flag').getAttribute('src'), alt: document.getElementById('flag').alt, txt: document.getElementById('ask').textContent.replace(/\s+/g, ' ') }; });
+  const base = f => f.split('/').pop();
+  const check = (s, where) => {
+    if (!s) return fails.push(`${file}: no target ${where}`);
+    if (base(s.src) !== base(byId[s.id].flag)) fails.push(`${file}: ${where}: flag src ${s.src} is not ${byId[s.id].flag}`);
+    if (s.txt.toLowerCase().includes(s.name.toLowerCase()) || s.alt.toLowerCase().includes(s.name.toLowerCase())) fails.push(`${file}: prompt leaks "${s.name}": "${s.txt}"`);
+  };
+  const s0 = await state(); check(s0, 'first question');
+  const wrong = data.quiz.find(q => q.id !== s0.id);
+  await page.evaluate(id => guess(id), wrong.id);
+  const hint = (await page.locator('#hot').textContent()) || '';
+  if (!/km|warmer|colder|hot|cold/i.test(hint)) fails.push(`${file}: wrong tap gave no hint ("${hint}")`);
+  if (Number(await page.locator('#n').textContent()) !== 0) fails.push(`${file}: wrong tap scored`);
+  await page.evaluate(() => reset());
+  for (let i = 0; i < total; i++) {
+    const s = await state(); if (!s) { fails.push(`${file}: ran out of targets after ${i}`); break; }
+    check(s, `question ${i + 1}`);
+    await page.evaluate(id => guess(id), s.id);
+    if (!(await page.locator('#hot').textContent()).includes(s.name) && i < total - 1) fails.push(`${file}: status after a correct tap does not name ${s.name}`);
+  }
+  const score = Number(await page.locator('#n').textContent());
+  const done = (await page.locator('#done').textContent()) || '';
+  if (score !== total || !/^All \d+ placed/.test(done)) fails.push(`${file}: score ${score}/${total}, "${done}"`);
+  const lay = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth, fin: document.getElementById('ask').classList.contains('fin') }));
+  if (lay.sw > lay.iw) fails.push(`${file}: horizontal scroll (${lay.sw} > ${lay.iw})`);
+  if (!lay.fin) fails.push(`${file}: prompt not in the finished state after the last answer`);
+  await page.evaluate(() => reset());
+  const h = await page.evaluate(() => document.getElementById('flag').getBoundingClientRect().height);
+  if (h > 0 && h > 110) fails.push(`${file}: flag is ${h}px tall`);
+  return `${total} flags placed`;
+}
+
 // Hot and cold: every other country is typed as a guess (sorted list, band colour, distance), then the target wins.
 // Hot and cold header + direction arrows (shared by world-hotcold.html and daily.html). Call with at least one guess made
 // (distance > 0) and, for the layout checks, the page in whatever state it is in.
@@ -2273,9 +2309,9 @@ async function testPWA(browser, fails) {
       const mode = await page.evaluate(() => DATA.mode);
       if (await page.evaluate(() => !!DATA.conts)) await testChipTotals(page, file, mine);
       const chipSummary = file === 'world.html' ? await testWorldChips(page, file, mine) : '';
-      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'sizearea' || mode === 'sizepop' ? await testSizePage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
+      summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'flagplace' ? await testFlagplacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'sizearea' || mode === 'sizepop' ? await testSizePage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
       summary += chipSummary;
-      if (mode !== 'place' && summary && ZOOM_PAGES.includes(file) && !['hotcold','flags','flagpick','currency','currpick','sizearea','sizepop','learn','borders'].includes(mode)) summary += await testZoom(page, file, mine);
+      if (mode !== 'place' && mode !== 'flagplace' && summary && ZOOM_PAGES.includes(file) && !['hotcold','flags','flagpick','currency','currpick','sizearea','sizepop','learn','borders'].includes(mode)) summary += await testZoom(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
     fails.push(...mine);

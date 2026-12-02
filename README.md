@@ -8,7 +8,7 @@ Every quiz is a single web page with all its map data built in. There is no
 server and nothing is downloaded while you play, so it can be hosted for free as
 plain files.
 
-## What's included (56 quizzes)
+## What's included (62 quizzes)
 
 | Quiz | Pages | Answers |
 |---|---|---|
@@ -18,6 +18,7 @@ plain files.
 | US state capitals | `us-capitals.html` | 50 |
 | Place it on the map | the six world regions + US states | same counts |
 | Flags | the world + the five regions (`world-flags.html`, `africa-flags.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
+| Flag on the map | the world + the five regions (`world-flagplace.html`, `africa-flagplace.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Pick the flag | the world + the five regions (`world-flagpick.html`, `africa-flagpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
 | Currencies (name the country) | the world + 4 regions (`world-currency.html`, ...; Oceania skipped). Only currencies used by one country on that map are asked | 60 / 11 / 18 / 11 / 22 |
 | Pick the currency | the world + the five regions (`world-currpick.html`, ...) | 197 / 35 / 54 / 45 / 49 / 14 |
@@ -67,6 +68,11 @@ In **place it** mode, a wrong tap tells you roughly how many km off you were,
 which direction to go, and whether you got warmer or colder. After 3 wrong taps
 the answer is shown in red and the next place comes up. "Skip" does the same
 straight away. Double-tap zoom is off in this mode, because every tap is a guess.
+
+**Flag on the map** (`*-flagplace.html`, the six world regions) is place it with a flag
+as the prompt: the flag is shown at the top and you tap its country. Everything else
+is the same (km off, direction, warmer or colder, 3 wrong taps, Skip). The country's
+name is never in the prompt; it appears in the status line once you answer or skip.
 
 In **hot and cold**, a mystery country is picked at random. Type any country's
 full name to guess. Each guess is coloured by how far it is from the mystery

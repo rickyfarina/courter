@@ -259,6 +259,7 @@ const MODES = {
   place: { answer: e => e.name, aliases: () => [] },              // the page names a place; tap it on the map
   hotcold: { answer: e => e.name, aliases: e => e.aliases },      // world only: guess countries by name, each is coloured by distance to a hidden one
   daily: { answer: e => e.name, aliases: e => e.aliases },        // world only: hot and cold with one seeded mystery country per day (docs/daily.html)
+  flagplace: { answer: e => e.name, aliases: () => [] },          // world regions only: the page shows a flag; tap its country on the map (place-it with a flag prompt)
   flags: { answer: e => e.name, aliases: e => e.aliases },        // countries only: the page shows a flag, you type its country
   flagpick: { answer: e => e.name, aliases: () => [] },           // countries only: the page names a country (highlighted on the map), you pick its flag from 4
   currency: { answer: e => e.name, aliases: e => e.aliases },     // countries only: the page shows a currency unit as text, you type the country that uses it
@@ -294,6 +295,13 @@ function pageMeta(key, mode) {
     heading: isUS ? 'United States \u2014 Place It' : `${R.title} \u2014 Place It`,
     placeholder: '', noun: isUS ? 'states' : 'countries',
     hint: `Tap the ${thing} named at the top. A wrong tap tells you how far off you were and which way to go, plus warmer or colder than your last tap. After 3 wrong taps the answer is shown in red. Drag to pan; pinch or use + / \u2212 to zoom (double-tap zoom is off here, because every tap is a guess). ${R.note || ''}`.trim(),
+  };
+  if (mode === 'flagplace') return {
+    file: `${key}-flagplace.html`,
+    title: `Flag on the Map: ${R.title}`,
+    heading: `${R.title} \u2014 Flag on the Map`,
+    placeholder: '', noun: 'flags',
+    hint: `A flag is shown at the top. Tap its country on the map. A wrong tap tells you how far off you were and which way to go, plus warmer or colder than your last tap. After 3 wrong taps the answer is shown in red. Drag to pan; pinch or use + / \u2212 to zoom (double-tap zoom is off here, because every tap is a guess). ${R.note || ''}`.trim(),
   };
   if (mode === 'flags') return {
     file: `${key}-flags.html`,
@@ -373,7 +381,7 @@ function buildPage(key, geo, entries, mode, dist) {
   // draws every country; the others carry ask: false and never count.
   const unitCount = {};
   for (const e of entries) unitCount[e.currencyUnit] = (unitCount[e.currencyUnit] || 0) + 1;
-  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'daily', 'flags', 'flagpick', 'learn', 'currency', 'currpick', 'borders', ...SIZE_MODES].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagpick' || SIZE_MODES.includes(mode) ? { flag: e.flag } : {}),
+  const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'daily', 'flags', 'flagplace', 'flagpick', 'learn', 'currency', 'currpick', 'borders', ...SIZE_MODES].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagplace' || mode === 'flagpick' || SIZE_MODES.includes(mode) ? { flag: e.flag } : {}),
     ...(mode === 'sizearea' || mode === 'sizepop' ? { area: e.area, pop: e.pop } : {}),
     ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currency' ? { ask: unitCount[e.currencyUnit] === 1 } : {}), ...(mode === 'borders' ? { nb: BORDERS[e.id] } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
@@ -409,7 +417,7 @@ function buildMap(key) {
   if (new Set(ids).size !== ids.length) throw new Error(`${key}: duplicate ids`);
   const geo = key === 'us' ? usGeometry(R, ids) : countryGeometry(R, ids);
   let dist = null;
-  return Object.keys(MODES).filter(m => ((m !== 'hotcold' && m !== 'daily' && m !== 'borders' && !SIZE_MODES.includes(m)) || key === 'world') && !(key === 'us' && ['flags', 'flagpick', 'currency', 'currpick'].includes(m))).map(mode => {
+  return Object.keys(MODES).filter(m => ((m !== 'hotcold' && m !== 'daily' && m !== 'borders' && !SIZE_MODES.includes(m)) || key === 'world') && !(key === 'us' && ['flags', 'flagplace', 'flagpick', 'currency', 'currpick'].includes(m))).map(mode => {
     if ((mode === 'hotcold' || mode === 'daily') && !dist) {
       const t0 = Date.now(); dist = borderDistances(geo.geoms, ids);
       console.log(`border distances: ${ids.length} countries, ${dist.refined} refined pairs, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -421,7 +429,7 @@ function buildMap(key) {
 
 // ---------- home page ----------
 function buildIndex(pages) {
-  const noun = p => p.mode === 'capitals' ? p.mode : p.mode === 'flags' || p.mode === 'flagpick' ? 'flags' : p.mode === 'currency' || p.mode === 'currpick' ? (p.mode === 'currency' ? 'currencies' : 'countries') : p.key === 'us' ? 'states' : 'countries';
+  const noun = p => p.mode === 'capitals' ? p.mode : p.mode === 'flags' || p.mode === 'flagpick' || p.mode === 'flagplace' ? 'flags' : p.mode === 'currency' || p.mode === 'currpick' ? (p.mode === 'currency' ? 'currencies' : 'countries') : p.key === 'us' ? 'states' : 'countries';
   const link = p => `<a class="rb${p.key === 'world' && !SIZE_MODES.includes(p.mode) ? ' wide' : ''}" href="${p.file}" data-slug="${p.file.replace(/\.html$/, '')}" data-total="${p.count}"${p.mode === 'hotcold' ? ' data-lower="1"' : ''}>` +
     `<span class="rl">${p.label}</span><span class="rs">${p.mode === 'borders' ? '10 countries a round' : SIZE_MODES.includes(p.mode) ? '15 pairs a round' : `${p.count} ${noun(p)}`}</span></a>`;
   const label = p => SIZE_MODES.includes(p.mode) ? (p.mode === 'sizearea' ? 'By area' : 'By population') : p.key === 'us' ? ({ names: 'States', capitals: 'State capitals', place: 'US states', learn: 'US states' })[p.mode] : REGIONS[p.key].title;
@@ -436,6 +444,7 @@ function buildIndex(pages) {
     .replace('__HOTCOLD__', () => group('hotcold', ['world']))
     .replace('__FLAGS__', () => group('flags', order))
     .replace('__FLAGPICK__', () => group('flagpick', order))
+    .replace('__FLAGPLACE__', () => group('flagplace', order))
     .replace('__CURRENCY__', () => group('currency', order))
     .replace('__CURRPICK__', () => group('currpick', order))
     .replace('__BORDERS__', () => group('borders', ['world']))
