@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-02 (seventeenth run)
+
+**What changed**
+- **Currencies now has an Oceania page, and every Currencies page asks many more.** Before, a currency was only asked if no other country on the map had a currency with the same name, so every "Dollar", "Franc" or "Peso" was left out. Now a currency is asked as long as no other country on the map uses that exact currency. When two different currencies share a name, the currency's three-letter code is shown in small grey letters under it (for example "Dollar" with "FJD" under it), so you know which one is meant. Shared currencies like the euro, the US dollar and the Australian dollar are still left out. New counts: World 135 (was 60), Western Hemisphere 26 (was 11), Africa 40 (was 18), Europe 17 (was 11), Asia 47 (was 22), and Oceania 7 (new). That's 64 pages in all.
+- **"Practise misses" on the results card.** After a round of Learn, Place it, Flag on the map, Name the flag, Currencies, Pick the flag or Pick the currency, if you missed anything, the results card has a "Practise misses (3)" button. It starts a short round with only the places you missed. A practice round doesn't change your best score, and its results card says "(practice)". If you still miss some, you can practise those again. "Play again" or Reset goes back to the full quiz. On World pages the continent counters count only the practice places.
+- New automatic tests check the code line on every currency question, and play a practice round on every page that has the button (including checking that your best score is untouched). All 64 pages pass.
+
+**What to try**
+- Home page → Currencies → Oceania. Then try World and look for the dollars and francs.
+- Play Europe → Learn, skip three countries, tap Give up, then tap "Practise misses (3)".
+
+**Known issues**
+- The code under a shared name is a strong clue (FJD is clearly Fiji's).
+- Practise misses isn't on Look-alike flags, Hot and cold, Borders or Size compare yet.
+
 ## 2026-12-02 (sixteenth run)
 
 **What changed**
