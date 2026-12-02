@@ -352,14 +352,14 @@ function pageMeta(key, mode) {
     title: 'Hot and Cold Country Game',
     heading: 'World \u2014 Hot and Cold',
     placeholder: 'Guess a country\u2026', noun: 'countries',
-    hint: `A mystery country is hiding on the map. Type a country's full name to guess it. Each guess is coloured by how far it is from the mystery country, measured between the nearest borders: deep red means it shares a border, then orange, then yellow, then blue, and icy blue means the other side of the world. The list shows your guesses, closest first, and tapping a row shows that country on the map. Find the mystery country in as few guesses as you can. Give up shows the answer. ${zoom} Full names are required (St. is fine for Saint).`,
+    hint: `A mystery country is hiding on the map. Type a country's full name to guess it. Each guess is coloured by how far it is from the mystery country, measured between the nearest borders: deep red means it shares a border, then orange, then yellow, then blue, and icy blue means the other side of the world. The list shows your guesses, closest first, and tapping a row shows that country on the map. An arrow beside each guess points towards the mystery country on the map. Find the mystery country in as few guesses as you can. Give up shows the answer. ${zoom} Full names are required (St. is fine for Saint).`,
   };
   if (mode === 'daily') return {
     file: 'daily.html',
     title: 'Daily Country Challenge',
     heading: 'Daily Challenge',
     placeholder: 'Guess a country\u2026', noun: 'countries',
-    hint: `One mystery country a day, the same for everyone. Type a country's full name to guess it. Each guess is coloured by how far it is from the mystery country, measured between the nearest borders: deep red means it shares a border, then orange, then yellow, then blue, and icy blue means the other side of the world. The list shows your guesses, closest first. Once you find it or give up, today's puzzle is locked until tomorrow. Solve it on consecutive days to build a streak; giving up or missing a day resets it. ${zoom} Full names are required (St. is fine for Saint).`,
+    hint: `One mystery country a day, the same for everyone. Type a country's full name to guess it. Each guess is coloured by how far it is from the mystery country, measured between the nearest borders: deep red means it shares a border, then orange, then yellow, then blue, and icy blue means the other side of the world. The list shows your guesses, closest first, and an arrow beside each points towards the mystery country on the map. Once you find it or give up, today's puzzle is locked until tomorrow. Solve it on consecutive days to build a streak; giving up or missing a day resets it. ${zoom} Full names are required (St. is fine for Saint).`,
   };
   throw new Error('unknown mode ' + mode);
 }

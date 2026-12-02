@@ -512,6 +512,44 @@ async function testPlacePage(page, file, fails) {
 }
 
 // Hot and cold: every other country is typed as a guess (sorted list, band colour, distance), then the target wins.
+// Hot and cold header + direction arrows (shared by world-hotcold.html and daily.html). Call with at least one guess made
+// (distance > 0) and, for the layout checks, the page in whatever state it is in.
+async function checkHotHeader(page, file, fails, label) {
+  const m = await page.evaluate(() => {
+    const a = document.getElementById('ask').getBoundingClientRect(), st = document.querySelector('.stats').getBoundingClientRect();
+    const br = document.querySelector('.hotbar') && document.querySelector('.hotbar').getBoundingClientRect();
+    return { inStats: !!document.getElementById('ask').closest('.stats'), mid: (a.top + a.bottom) / 2, st: [st.top, st.bottom], sw: document.documentElement.scrollWidth, iw: innerWidth,
+      bar: br && { top: br.top, h: br.height, w: br.width }, statsBottom: st.bottom, askR: a.right, askL: a.left, askW: a.width };
+  });
+  if (!m.inStats) fails.push(`${file}: #ask is not inside .stats (${label})`);
+  if (m.mid < m.st[0] || m.mid > m.st[1]) fails.push(`${file}: #ask is not on the stats row (${label})`);
+  if (m.sw > m.iw) fails.push(`${file}: horizontal overflow ${m.sw} > ${m.iw} (${label})`);
+  if (!m.bar || m.bar.h > 5 || m.bar.top < m.statsBottom - 1 || m.bar.top > m.statsBottom + 8) fails.push(`${file}: closeness strip is not a thin strip under the stats row (${label}: ${JSON.stringify(m.bar)})`);
+}
+async function checkHotArrows(page, file, fails) {
+  const r = await page.evaluate(() => {
+    const out = [];
+    for (const row of document.querySelectorAll('#list .grow')) {
+      const q = DATA.quiz.find(x => x.id === row.dataset.id), t = DATA.quiz.find(x => x.id === courterTest.targetId());
+      const svg = row.querySelector('.gd svg'), km = Number(row.dataset.km), win = row.classList.contains('win') || row.classList.contains('lost');
+      const m = svg && /rotate\((-?[\d.]+)deg\)/.exec(svg.style.transform);
+      out.push({ km, win, svg: !!svg, hidden: svg && svg.getAttribute('aria-hidden'), deg: m ? Number(m[1]) : null, want: Math.atan2(t.cy - q.cy, t.cx - q.cx) * 180 / Math.PI, label: row.getAttribute('aria-label') });
+    }
+    return out;
+  });
+  const g = r.filter(x => !x.win && x.km > 0);
+  if (!g.length) { fails.push(`${file}: no guess rows with distance > 0 to check arrows on`); return; }
+  const COMP = /(north|south|east|west)/;
+  for (const x of g) {
+    if (!x.svg || x.hidden !== 'true') fails.push(`${file}: guess row (${x.km} km) has no aria-hidden arrow`);
+    else { const dd = Math.abs((((x.deg - x.want) % 360) + 540) % 360 - 180); if (dd > 1) { fails.push(`${file}: arrow rotation ${x.deg} vs expected ${x.want.toFixed(1)}`); break; } }
+    if (!x.label || !COMP.test(x.label) || !x.label.includes('km')) { fails.push(`${file}: row aria-label lacks a compass word: "${x.label}"`); break; }
+  }
+  for (const x of r.filter(x => !x.win && x.km === 0)) { if (x.svg || !/borders it$/.test(x.label)) fails.push(`${file}: borders-it row should have no arrow and a "borders it" label (${JSON.stringify(x)})`); }
+  for (const x of r.filter(x => x.win)) if (x.svg) fails.push(`${file}: win/answer row has an arrow`);
+  const msg = await page.evaluate(() => ({ svg: !!document.querySelector('#hot svg.dir'), txt: document.getElementById('hot').textContent }));
+  if (/km away/.test(msg.txt) && (!msg.svg || !/, to the (north|south|east|west)/.test(msg.txt))) fails.push(`${file}: status message lacks arrow or SR direction: "${msg.txt}"`);
+}
 async function testHotColdPage(page, file, fails) {
   const data = await page.evaluate(() => DATA);
   const n = data.quiz.length, inp = page.locator('#inp');
@@ -547,7 +585,10 @@ async function testHotColdPage(page, file, fails) {
       if (!(await hb.isVisible())) fails.push(`${file}: Hint button not visible after 10 guesses`);
       else {
         if ((await hb.boundingBox()).height < 44) fails.push(`${file}: Hint button under 44px tall`);
+        await checkHotHeader(page, file, fails, 'hint visible');
+        await checkHotArrows(page, file, fails);
         await hb.click();
+        await checkHotHeader(page, file, fails, 'hint used');
         const ht = (await page.locator('#hinttxt').textContent()) || '';
         if (ht !== 'Hint: it\u2019s in the Americas' || await hb.isVisible()) fails.push(`${file}: hint text off: "${ht}"`);
         if (!(await page.evaluate(() => document.activeElement === inp))) fails.push(`${file}: Hint click did not keep focus on the input`);
@@ -761,13 +802,16 @@ async function testDailyPage(browser, fails) {
   check((await page.locator('#n').textContent()) === '9' && !(await page.locator('#hintbtn').isVisible()), 'Hint button should be hidden before 10 guesses');
   await guessAll(others.slice(9));
   check(await page.locator('#hintbtn').isVisible() && (await page.locator('#hintbtn').boundingBox()).height >= 44, 'Hint button should show (44px tall) after 10 guesses');
+  await checkHotHeader(page, file, fails, 'daily hint visible'); await checkHotArrows(page, file, fails);
   const wantHint = await page.evaluate(() => 'Hint: it\u2019s in ' + { western: 'the Americas', europe: 'Europe', africa: 'Africa', asia: 'Asia', oceania: 'Oceania' }[hotTarget.reg]);
   await page.locator('#hintbtn').click();
   check((await page.locator('#hinttxt').textContent()) === wantHint && !(await page.locator('#hintbtn').isVisible()), 'hint text should replace the button: ' + await page.locator('#hinttxt').textContent());
   check(await page.evaluate(() => document.activeElement === inp), 'Hint click should leave focus in the input');
   check((await page.evaluate(() => JSON.parse(localStorage.getItem('courter:daily:2026-12-10')).hint)) === true, 'hint not saved in the daily JSON');
+  await checkHotHeader(page, file, fails, 'daily hint used');
   await page.reload();
   check((await page.locator('#hinttxt').textContent()) === wantHint && !(await page.locator('#hintbtn').isVisible()), 'hint not restored after reload');
+  await checkHotHeader(page, file, fails, 'daily restored'); await checkHotArrows(page, file, fails);   // restored guesses get arrows too
   await page.click('#give');
   await dlg(page).waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
   check(/Hint used/.test(await resBest(page)) && /guesses \(with hint\) \u00b7 Streak/.test(await page.evaluate(() => shareText())), 'results/share should mention the hint: ' + JSON.stringify(await page.evaluate(() => shareText())));
