@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-02 (thirteenth run)
+
+**What changed**
+- **A "How to play" button on every quiz.** The help text used to sit under the map, where on phones nobody scrolled to it. Now there's a round question-mark button next to the light/dark button at the top. Tap it and a small card with the rules slides over the top of the map (the map doesn't move). Close it with the ✕, by tapping the button again, by tapping anywhere else, or with Escape. The first time you open a quiz, the button has a small pulsing dot so you notice it; the dot goes away once you've opened it.
+- **Hot and cold and the Daily challenge: an optional hint.** After 10 guesses a "Hint" button appears beside "Mystery country". Tap it to see which continent the mystery country is in, for example "Hint: it's in Africa". Using it doesn't change your score, but the results card says "Hint used" and the shared text says "(with hint)". On the Daily, the hint is remembered for the rest of the day.
+- **Continent buttons on the World map frame each continent better.** Each continent now has its own hand-set frame instead of one worked out from country centres.
+- Long quiz titles now shorten with "…" instead of pushing the buttons off the top row.
+- New automatic tests check the How to play card (opens, closes every way, doesn't move the map, the dot goes away) and the hint (appears at 10 guesses, names the right continent, Reset hides it, "(with hint)" in the share text, remembered on the Daily).
+
+**What to try**
+- Open any quiz on your phone and tap the question-mark button at the top right.
+- Play Hot and cold, make 10 guesses, then tap Hint.
+- On World → Countries, tap Europe, then Oceania.
+
+**Known issues**
+- On a tall phone the Europe frame also shows North Africa below Europe, and the Oceania frame shows South-East Asia above Australia, because the map view is much taller than it is wide.
+- Samoa, Tonga and Kiribati sit at the far edge of the World map, so the Oceania button doesn't show them (as before).
+
 ## 2026-12-02 (twelfth run)
 
 **What changed**

@@ -57,6 +57,8 @@ These rules come from the original handoff and are kept on every page:
 - **Extras.** Timer from the first keystroke, Give up (shows what you missed in
   red), Reset, progress bar, a list of what you found, and a shake when Enter
   doesn't match.
+- **How to play.** The rules for each page are behind the question-mark button at
+  the top; they open as a card over the map.
 
 In the **capitals** quizzes you type the capital and its country or state lights
 up. Countries with more than one capital accept any of them (see decisions below).
@@ -71,7 +73,9 @@ full name to guess. Each guess is coloured by how far it is from the mystery
 country, measured between the nearest borders (worked out once by the build, so
 nothing is calculated over the internet): dark red means it shares a border, then
 orange, yellow, blue, and pale icy blue for 6,000 km or more. The list under the
-map shows your guesses, closest first. Fewest guesses is your best score.
+map shows your guesses, closest first. Fewest guesses is your best score. After
+10 guesses a Hint button can reveal the mystery country's continent (the results
+card and share text then say a hint was used).
 
 In **flags** mode the page shows one flag at a time and you type that country's
 name. No Enter needed; the same strict name rules and aliases apply, but only the

@@ -51,10 +51,10 @@ The user can reorder or add items at any time.
 - [x] Share text could include a simple row of squares per region on the world quiz (found vs missed), made from plain characters.
 - [x] Continent chips could light up automatically to show which continent you're looking at after you pan by hand (today only "All" re-highlights, via the fit button).
 - [x] World quiz: a small per-continent counter on each continent chip (for example "Europe 12/45").
-- Continent boxes for the world map are worked out from country centres; a hand-tuned box per continent (stored in regions.js) would frame Europe and Oceania more tightly.
-- Portrait phones: the hint text under the map is now below the fold; consider a collapsible "How to play" line instead.
-- Hot and cold: a "Daily" version with one seeded mystery country per day would tie in neatly with the Daily challenge item.
-- Hot and cold: an optional hint after 10 guesses (for example the continent of the mystery country).
+- [x] Continent boxes for the world map are worked out from country centres; a hand-tuned box per continent (stored in regions.js) would frame Europe and Oceania more tightly.
+- [x] Portrait phones: the hint text under the map is now below the fold; consider a collapsible "How to play" line instead.
+- [x] (Already covered: the Daily challenge uses hot and cold rules.) Hot and cold: a "Daily" version with one seeded mystery country per day would tie in neatly with the Daily challenge item.
+- [x] Hot and cold: an optional hint after 10 guesses (for example the continent of the mystery country).
 - Hot and cold: the header is tall on phones because "Mystery country" takes its own row; it could share the row with the guess count.
 - Hot and cold: island countries never get "Borders it". Treating sea neighbours within ~150 km as close (or showing a direction arrow) would make island targets fairer.
 - Make the guess list on Hot and cold a proper list for screen readers (role="list" and announce each new guess's distance).
@@ -90,3 +90,7 @@ The user can reorder or add items at any time.
 - Learn and other typed modes: the status line now appears after the first answer, which nudges the map down once (about 28 px). Reserving that line inside the map's top edge (as an overlay) would remove the nudge entirely.
 - Share text: the continent lines use squares of 10ths; on small continents (Oceania 14) a square per country would be more exact.
 - Results card: tapping a continent row could close the card and glide the map to that continent, so you can see what you missed there.
+- World map on tall phones: the Europe and Oceania buttons can't frame their continent tightly because the view is much taller than wide (Europe sits at the top with North Africa below). Letting the view scroll a little past the map's top edge, or a slightly wider zoom for those two, would centre them better.
+- How to play: the panel could also list the accepted short forms for that page (USA, UK, Ivory Coast, ...), so players don't have to guess which aliases work.
+- Hot and cold: a second hint after 20 guesses (for example the first letter of the mystery country).
+- Daily: show "with hint" on the home card's Daily tile when today's puzzle was solved with the hint.
