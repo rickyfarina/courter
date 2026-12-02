@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-02 (fifteenth run)
+
+**What changed**
+- **A new game: Flag on the map.** It works like Place it, but instead of naming a country, the top of the screen shows a flag, and you tap that flag's country on the map. A wrong tap still tells you how far off you were, which way to go, and whether you're getting warmer or colder. After 3 wrong taps the answer is shown in red. The country's name only appears after you've answered. It's there for the World and the five regions, under "Tap the flag's country" in the Flags card on the home page. That's 6 new pages, 62 in all.
+- **Pick the flag gives the map more room on shorter screens.** When the screen is less than about 700 points tall (iPhone SE, and also an iPhone 14 Pro in Safari once the address bar is counted), the four flag choices now sit in one row instead of a 2×2 grid, and the map grows to fill the space. On an iPhone SE the map went from about 250 to about 325 points tall and now fits on screen without scrolling. Taller screens and computers look the same as before. Pick the currency and Size compare are unchanged.
+- New automatic tests play every Flag on the map page from start to finish, check that the flag never gives away the name, and check the one-row flag layout on a small screen. All 62 pages pass.
+
+**What to try**
+- Home page → Flags → "Tap the flag's country" → Europe. Try tapping a wrong country first to see the hints.
+- Open Pick the flag on your phone: the four flags should be in one row, with a bigger map below.
+
+**Known issues**
+- On Flag on the map, the words "Tap this flag's country" wrap onto three short lines next to the flag on phones. They're readable but a bit cramped.
+- On phones the flags in Pick the flag are now a little smaller (about 40 points tall) because they share one row.
+
 ## 2026-12-02 (fourteenth run)
 
 **What changed**

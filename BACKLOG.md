@@ -58,8 +58,8 @@ The user can reorder or add items at any time.
 - [x] Hot and cold: the header is tall on phones because "Mystery country" takes its own row; it could share the row with the guess count.
 - [x] (Done with a direction arrow on each guess.) Hot and cold: island countries never get "Borders it". Treating sea neighbours within ~150 km as close (or showing a direction arrow) would make island targets fairer.
 - [x] (Already in place: role="list" rows and the spoken distance.) Make the guess list on Hot and cold a proper list for screen readers (role="list" and announce each new guess's distance).
-- Flags: a "Flag → tap the map" version (the place-it mode with a flag instead of a name), as ROADMAP.md suggests.
-- Pick the flag: on short phones (iPhone SE) the header with four flag buttons is tall; a compact layout (flags in one row of four) could kick in below ~700 px of height.
+- [x] Flags: a "Flag → tap the map" version (the place-it mode with a flag instead of a name), as ROADMAP.md suggests.
+- [x] Pick the flag: on short phones (iPhone SE) the header with four flag buttons is tall; a compact layout (flags in one row of four) could kick in below ~700 px of height.
 - Flags: a "tricky flags" practice set of look-alikes (Chad/Romania, Indonesia/Monaco, Ireland/Côte d'Ivoire, Netherlands/Luxembourg) shown side by side.
 - [x] Name the flag: the small text box next to three buttons is tight on a 390 px phone; moving Skip/Give up/Reset to a second row would give the text box the full width.
 - Currencies: Oceania has no "name the country" page because only 4 of its currencies are used by just one country. A mixed Oceania + Asia page, or showing the currency code as an extra clue for shared units, could bring it back.
@@ -97,3 +97,6 @@ The user can reorder or add items at any time.
 - Hot and cold: the arrow follows the flat map, so near the Pacific edge (Fiji, Samoa, Tonga) it can point the long way round. Wrapping across the date line when that is shorter would fix it.
 - Hot and cold share text: add the arrow direction for each guess (plain characters such as ↗), so friends can see how you closed in.
 - Hot and cold: on phones under 360 px the word "Guesses" is hidden (only the number shows); a small "guesses" label under the number would keep it clear.
+- Flag on the map: an "easy" version that shows the continent under the flag, or zooms to the right continent first on the World page.
+- Flag on the map: the label "Tap this flag's country" wraps onto three lines beside the flag on phones; a shorter label ("Where is this?") would keep it on one or two.
+- Short phones: the compact one-row idea from Pick the flag could also help Pick the currency (two rows of two shorter buttons) and Size compare on iPhone SE.
