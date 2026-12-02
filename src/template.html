@@ -128,6 +128,8 @@
   .curr .ask { flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-2); text-align: center; }
   .curr .ask span { font-size: var(--fs-sm); }
   .curr .ask b { font-size: 30px; line-height: 1.15; letter-spacing: -.01em; white-space: normal; overflow-wrap: anywhere; }
+  .curr .ask .code { font-style: normal; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: 1.1; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+  .curr .ask .code[hidden], .curr .ask.fin .code { display: none; }
   .curr .ask.fin span { display: none; }
   .ask img { display: block; height: 72px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-sm);
     border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
@@ -973,7 +975,12 @@ const askEl = document.getElementById('ask'), quitBtn = document.getElementById(
 let flagImg = null, preload = null;
 let nextT = 0, locked = false, opts = [], queued = null, hl = null, laidOut = false;   // pick the flag: pending advance, input lock, the 4 buttons, next question's choices, outlined country
 if (FPICK) askEl.querySelector('span').textContent = CPICK ? 'Currency of' : 'Which flag is';
-if (CURR) askEl.querySelector('span').textContent = 'Which country uses this currency?';
+const Q_CURR = 'Which country uses this currency?', codeEl = document.createElement('i');
+if (CURR) {
+  askEl.querySelector('span').textContent = Q_CURR;
+  codeEl.className = 'code'; codeEl.hidden = true; targetEl.after(codeEl);   // ISO code, only when the unit name is shared on this page
+  askEl.setAttribute('role', 'group');
+}
 if (CPICK) optsEl.setAttribute('aria-label', 'Currency choices');
 if (LEARN) askEl.querySelector('span').textContent = `Which ${DATA.thing} is outlined?`;
 if (FPLACE) askEl.querySelector('span').textContent = 'Tap this flag\u2019s country';
@@ -1061,6 +1068,8 @@ function showTarget() {
   }
   if (CURR) {   // the prompt is the currency unit as text (never the country)
     askEl.classList.toggle('fin', !t); targetEl.textContent = t ? t.currencyUnit : '';
+    const showCode = !!(t && t.showCode); codeEl.hidden = !showCode; codeEl.textContent = showCode ? t.currencyCode : '';
+    askEl.setAttribute('aria-label', Q_CURR + (t ? ' ' + t.currencyUnit + (showCode ? ', code ' + t.currencyCode : '') : ''));
     return;
   }
   if (FLAGS) {   // the prompt is the flag itself (never its name); the next flag is fetched ahead so the switch is instant

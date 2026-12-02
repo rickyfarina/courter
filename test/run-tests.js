@@ -17,8 +17,8 @@
 // The "look-alike flags" page (world-flagtwins.html) plays 20-country rounds of look-alike groups (see testFlagtwinsPage).
 // The "pick the flag" pages (*-flagpick.html) are played by clicking the right one of 4 flag buttons each time, with checks
 // on the options (4 distinct, one correct), a wrong pick, Skip, Give up, Reset and the layout (see testFlagpickPage).
-// The "currencies" pages (*-currency.html) show a currency unit as text and you type its country; only units used by one
-// country on the map are asked (see testCurrencyPage). The "pick the currency" pages (*-currpick.html) are played like
+// The "currencies" pages (*-currency.html) show a currency unit as text and you type its country; only countries whose ISO code is used by no other country on the map are asked; a shared unit name (Dollar...) also shows the code
+// (see testCurrencyPage). The "pick the currency" pages (*-currpick.html) are played like
 // pick the flag, with four text buttons (see testCurrpickPage).
 // The "size compare" pages (world-size-area.html, world-size-pop.html) are played by tapping the bigger / more populous country of
 // 15 pairs (see testSizePage); the area and population data behind them are checked by testSizeData.
@@ -1329,10 +1329,13 @@ async function testCurrencyPage(page, file, fails) {
   const norm = t => t.toLowerCase().replace(/[^a-z]/g, '');
   const prefixOfOther = q => data.quiz.some(o => o !== q && [o.name, ...o.aliases].some(n => norm(n).startsWith(norm(q.name))));
 
-  // data: asked countries have a unit no other country on the page has; the total counts only them
-  const units = asked.map(q => q.currencyUnit);
-  if (new Set(units).size !== total) fails.push(`${file}: two asked countries share a currency unit`);
-  for (const q of asked) if (data.quiz.filter(o => o.currencyUnit === q.currencyUnit).length !== 1) fails.push(`${file}: ${q.name} is asked but its unit "${q.currencyUnit}" is shared with a country on the map`);
+  // data: asked countries have an ISO code no other country on the page has; the total counts only them
+  const codes = asked.map(q => q.currencyCode);
+  if (new Set(codes).size !== total) fails.push(`${file}: two asked countries share a currency code`);
+  for (const q of asked) if (data.quiz.filter(o => o.currencyCode === q.currencyCode).length !== 1) fails.push(`${file}: ${q.name} is asked but its code "${q.currencyCode}" is used by another country on the map`);
+  // the code is a clue only where the unit name is shared with a different currency
+  const needsCode = q => data.quiz.some(o => o !== q && o.currencyUnit === q.currencyUnit && o.currencyCode !== q.currencyCode);
+  for (const q of data.quiz) if (q.showCode !== needsCode(q)) fails.push(`${file}: ${q.name} showCode is ${q.showCode}, expected ${needsCode(q)}`);
   if (total < 5) fails.push(`${file}: only ${total} asked countries`);
   if (await page.locator('#tot').textContent() !== String(total)) fails.push(`${file}: total shows ${await page.locator('#tot').textContent()}, expected ${total}`);
   if (await page.evaluate(() => pool.length) !== total) fails.push(`${file}: pool size is not the asked count`);
@@ -1341,6 +1344,18 @@ async function testCurrencyPage(page, file, fails) {
   const first = await cur();
   const pr = await page.evaluate(() => ({ b: document.querySelector('#ask b').textContent, bs: parseFloat(getComputedStyle(document.querySelector('#ask b')).fontSize), bw: getComputedStyle(document.querySelector('#ask b')).fontWeight, sp: document.querySelector('#ask span').textContent, imgs: document.querySelectorAll('#ask img').length, txt: document.getElementById('ask').innerText }));
   if (pr.b !== unitOf(first)) fails.push(`${file}: prompt shows "${pr.b}", expected "${unitOf(first)}"`);
+  // (a) code line visible exactly when needed, and the accessible label carries it
+  const codeState = async () => page.evaluate(() => { const c = document.querySelector('#ask .code'), a = document.getElementById('ask'); return { vis: !!c && c.offsetParent !== null && getComputedStyle(c).display !== 'none', txt: c ? c.textContent : '', label: a.getAttribute('aria-label') || '', sz: c ? parseFloat(getComputedStyle(c).fontSize) : 0, bsz: parseFloat(getComputedStyle(document.querySelector('#ask b')).fontSize), over: a.scrollWidth > a.clientWidth + 1 }; });
+  let seenShown = false, seenHidden = false;
+  for (const q of asked) {
+    await force(q.id);
+    const cs = await codeState(), want = needsCode(q);
+    if (cs.vis !== want) fails.push(`${file}: ${q.name} (${q.currencyUnit}) code line visible=${cs.vis}, expected ${want}`);
+    if (want) { seenShown = true; if (cs.txt !== q.currencyCode || !cs.label.includes(`${q.currencyUnit}, code ${q.currencyCode}`) || cs.sz >= cs.bsz) fails.push(`${file}: ${q.name} code line "${cs.txt}" / label "${cs.label}" / ${cs.sz}px wrong`); }
+    else { seenHidden = true; if (cs.label.includes('code ') || cs.txt) fails.push(`${file}: ${q.name} shows or announces a code it should not ("${cs.txt}", "${cs.label}")`); }
+    if (cs.over) fails.push(`${file}: prompt overflows for ${q.name}`);
+  }
+  await force(first);
   if (pr.bs < 24 || Number(pr.bw) < 600 || !/currency/i.test(pr.sp) || pr.imgs) fails.push(`${file}: prompt styling/label wrong (${pr.bs}px, ${pr.bw}, "${pr.sp}", ${pr.imgs} imgs)`);
   for (const q of data.quiz) if ([q.name, ...q.aliases].some(n => norm(n).length > 3 && (' ' + pr.txt.toLowerCase().replace(/[^a-z]+/g, ' ') + ' ').includes(' ' + n.toLowerCase().replace(/[^a-z]+/g, ' ').trim() + ' '))) fails.push(`${file}: prompt "${pr.txt}" contains the country ${q.name}`);
   if (!(await page.evaluate(() => document.querySelector('#hot').getAttribute('aria-live') === 'polite'))) fails.push(`${file}: #hot is not aria-live polite`);

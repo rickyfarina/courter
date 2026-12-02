@@ -331,7 +331,7 @@ function pageMeta(key, mode) {
     title: `Currencies: ${R.title}`,
     heading: `${R.title} \u2014 Currencies`,
     placeholder: 'Type the country\u2026', noun: 'currencies',
-    hint: `A currency is shown at the top. Type the name of the country that uses it and the country lights up on the map. No need to press Enter. Only currencies used by one country on this map are asked, so shared ones like the euro or the US dollar are left out. Skip shows the answer in red and moves on, and counts as missed; Give up ends the quiz. Only the currency shown counts. ${zoom} Full names are required (St. is fine for Saint). ${R.note || ''}`.trim(),
+    hint: `A currency is shown at the top. Type the name of the country that uses it and the country lights up on the map. No need to press Enter. Currencies shared by several countries on this map, like the euro or the US dollar, are left out. When two currencies share a name (like the dollar), the currency code is shown under it. Skip shows the answer in red and moves on, and counts as missed; Give up ends the quiz. Only the currency shown counts. ${zoom} Full names are required (St. is fine for Saint). ${R.note || ''}`.trim(),
   };
   if (mode === 'currpick') return {
     file: `${key}-currpick.html`,
@@ -386,10 +386,11 @@ function buildPage(key, geo, entries, mode, dist) {
   const missing = entries.filter(e => !geo.shapes[e.id]).map(e => e.name);
   if (missing.length) throw new Error(`${key}: no map shape for ${missing.join(', ')}`);
 
-  // Currency quiz: a currency unit is only asked if no other country on this page uses it (one right answer). The map still
-  // draws every country; the others carry ask: false and never count.
-  const unitCount = {};
-  for (const e of entries) unitCount[e.currencyUnit] = (unitCount[e.currencyUnit] || 0) + 1;
+  // Currency quiz: a country is only asked if its ISO code is used by no other country on this page (one right answer). The map
+  // still draws every country; the others carry ask: false and never count. When the unit name is shared with a different
+  // currency (Dollar, Franc, Peso...) the prompt also shows the code (showCode), so it is a fair clue.
+  const codeCount = {}, unitCodes = {};
+  for (const e of entries) { codeCount[e.currencyCode] = (codeCount[e.currencyCode] || 0) + 1; (unitCodes[e.currencyUnit] ||= new Set()).add(e.currencyCode); }
   // Look-alike flags: every country in src/data/lookalikes.js must exist and sit in one group only (the page asks members only).
   const lookGroup = {};
   if (mode === 'flagtwins') {
@@ -406,7 +407,7 @@ function buildPage(key, geo, entries, mode, dist) {
   }
   const quiz = entries.map(e => ({ id: e.id, name: M.answer(e), aliases: M.aliases(e), place: ['names', 'hotcold', 'daily', 'flags', 'flagplace', 'flagpick', 'flagtwins', 'learn', 'currency', 'currpick', 'borders', ...SIZE_MODES].includes(mode) ? '' : e.name, ...(mode === 'flags' || mode === 'flagplace' || mode === 'flagpick' || mode === 'flagtwins' || SIZE_MODES.includes(mode) ? { flag: e.flag } : {}),
     ...(mode === 'sizearea' || mode === 'sizepop' ? { area: e.area, pop: e.pop } : {}),
-    ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currpick' ? { currencySymbol: e.currencySymbol } : {}), ...(mode === 'currency' ? { ask: unitCount[e.currencyUnit] === 1 } : {}), ...(mode === 'flagtwins' ? { ask: lookGroup[e.name] !== undefined, grp: lookGroup[e.name] } : {}), ...(mode === 'borders' ? { nb: BORDERS[e.id] } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
+    ...(mode === 'currency' || mode === 'currpick' ? { currency: e.currency, currencyUnit: e.currencyUnit } : {}), ...(mode === 'currpick' ? { currencySymbol: e.currencySymbol } : {}), ...(mode === 'currency' ? { ask: codeCount[e.currencyCode] === 1, currencyCode: e.currencyCode, showCode: unitCodes[e.currencyUnit].size > 1 } : {}), ...(mode === 'flagtwins' ? { ask: lookGroup[e.name] !== undefined, grp: lookGroup[e.name] } : {}), ...(mode === 'borders' ? { nb: BORDERS[e.id] } : {}), ...(key === 'world' ? { reg: e.region } : {}), ...geo.shapes[e.id] }));
 
   // Two places must never share an answer, or typing it would be ambiguous.
   const seen = {};
@@ -416,7 +417,7 @@ function buildPage(key, geo, entries, mode, dist) {
   }
 
   const asked = quiz.filter(q => q.ask !== false).length;
-  if (mode === 'currency' && asked < 5) { console.log(`${meta.file.padEnd(24)} skipped: only ${asked} currencies are unique on this map`); return null; }
+  if (mode === 'currency' && asked < 5) { console.log(`${meta.file.padEnd(24)} skipped: only ${asked} currencies are asked on this map`); return null; }
   const data = {
     W: geo.W, H: geo.H, mode, title: R.title, heading: meta.heading, placeholder: meta.placeholder, noun: meta.noun, thing: key === 'us' ? 'state' : 'country', hint: meta.hint,
     tinyArea: R.tinyArea || 0, noLabel: R.noLabel || [], tinyDim: R.tinyDim || 22, maxZoom: R.maxZoom || 14,
