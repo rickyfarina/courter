@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-02 (twelfth run)
+
+**What changed**
+- **Score by continent on the results card.** When you finish or give up on a World page, the results card now shows a small row for each continent, for example "Europe 20/45", with a thin bar. A continent you completed turns green. It shows on the same World pages as the continent counters (countries, capitals, Place it, Learn, flags and currencies).
+- **The Share button includes it too.** On those pages, the copied text now has one line per continent with ten squares, filled green for how much you got, for example "Europe 🟩🟩🟩🟩⬜⬜⬜⬜⬜⬜ 20/45".
+- **Continent buttons now follow every kind of zoom.** Double-tapping the map and the + / − buttons now light up the continent you end up looking at (or "All" when you zoom right out). Before, only dragging, pinching and scrolling did.
+- **A little more map on phones.** On Learn, Place it, the flag and currency pages, the empty line under the buttons no longer takes space before your first answer.
+- New automatic tests check the continent rows, the share lines, and the buttons following + / − and double-tap. All 56 pages pass.
+
+**What to try**
+- Open World → Countries, type a handful of countries from different continents, then tap Give up. Look at the rows under "Best", then tap Share and paste it into a note.
+- On the World map, tap Europe, then press − a few times: "All" should light up. Double-tap on Africa: the Africa button should light up.
+
+**Known issues**
+- On Learn and similar pages, the map moves down once (by about one line of text) when the first message appears under the buttons. After that it stays put.
+
 ## 2026-12-02 (eleventh run)
 
 **What changed**

@@ -48,7 +48,7 @@ The user can reorder or add items at any time.
 <!-- Agents: add new ideas here -->
 - [x] Results card: on 100% runs, add a short confetti-free celebration (pulse the score tile) and show the previous best time beside the new one.
 - [x] Home page: a "Continue" row showing the quiz you played most recently (the saved `last` date makes this easy).
-- Share text could include a simple row of squares per region on the world quiz (found vs missed), made from plain characters.
+- [x] Share text could include a simple row of squares per region on the world quiz (found vs missed), made from plain characters.
 - [x] Continent chips could light up automatically to show which continent you're looking at after you pan by hand (today only "All" re-highlights, via the fit button).
 - [x] World quiz: a small per-continent counter on each continent chip (for example "Europe 12/45").
 - Continent boxes for the world map are worked out from country centres; a hand-tuned box per continent (stored in regions.js) would frame Europe and Oceania more tightly.
@@ -84,6 +84,9 @@ The user can reorder or add items at any time.
 - Map names: on phones at full view, long names (Democratic Republic of the Congo, Central African Republic) are now hidden until you zoom in, because they no longer fit. Wrapping long names onto two lines, or using a short display form on the map only, would keep more names visible.
 - Map names: on the Europe page Russia's name point sits far east, outside the starting view, so Russia shows no name until you pan. Picking the label point inside the visible part of the map would fix this.
 - Continue row: it only knows about quizzes you finished (or gave up). Saving `last` when a quiz starts would also catch quizzes you left halfway.
-- Continent chips: double-tap zoom and the + / − buttons don't update which chip is lit (only dragging, pinching and the mouse wheel do).
-- Learn and other typed modes: the empty status line under the buttons leaves a small gap above the map on phones; hiding it until it has text would give the map a few more pixels.
-- World quiz results card: a per-continent breakdown (for example "Africa 50/54") using the new chip counters.
+- [x] Continent chips: double-tap zoom and the + / − buttons don't update which chip is lit (only dragging, pinching and the mouse wheel do).
+- [x] Learn and other typed modes: the empty status line under the buttons leaves a small gap above the map on phones; hiding it until it has text would give the map a few more pixels.
+- [x] World quiz results card: a per-continent breakdown (for example "Africa 50/54") using the new chip counters.
+- Learn and other typed modes: the status line now appears after the first answer, which nudges the map down once (about 28 px). Reserving that line inside the map's top edge (as an overlay) would remove the nudge entirely.
+- Share text: the continent lines use squares of 10ths; on small continents (Oceania 14) a square per country would be more exact.
+- Results card: tapping a continent row could close the card and glide the map to that continent, so you can see what you missed there.
