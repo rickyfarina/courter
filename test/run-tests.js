@@ -541,6 +541,18 @@ async function testHotColdPage(page, file, fails) {
       cls: byId[id].el.getAttribute('class'), gd: byId[id].gd, found: byId[id].found, ids: [...document.querySelectorAll('#list .grow')].map(r => r.dataset.id),
     }), q.id);
     guesses++;
+    if (guesses === 9 && await page.locator('#hintbtn').isVisible()) fails.push(`${file}: Hint button visible after only 9 guesses`);
+    if (guesses === 10) {
+      const hb = page.locator('#hintbtn');
+      if (!(await hb.isVisible())) fails.push(`${file}: Hint button not visible after 10 guesses`);
+      else {
+        if ((await hb.boundingBox()).height < 44) fails.push(`${file}: Hint button under 44px tall`);
+        await hb.click();
+        const ht = (await page.locator('#hinttxt').textContent()) || '';
+        if (ht !== 'Hint: it\u2019s in the Americas' || await hb.isVisible()) fails.push(`${file}: hint text off: "${ht}"`);
+        if (!(await page.evaluate(() => document.activeElement === inp))) fails.push(`${file}: Hint click did not keep focus on the input`);
+      }
+    }
     const d = km(i, ti), b = band(d);
     bandsSeen.add(b);
     if (st.gd !== d) { fails.push(`${file}: "${q.name}" was not counted as a guess (gd=${st.gd}, expected ${d})`); break; }
@@ -579,12 +591,15 @@ async function testHotColdPage(page, file, fails) {
   const rec = JSON.parse(await page.evaluate(() => localStorage.getItem('courter:best:world-hotcold')) || 'null');
   if (!rec || rec.best !== n || rec.plays !== 1) fails.push(`${file}: bad saved best ${JSON.stringify(rec)}`);
   if ((await page.locator('#list .grow').first().getAttribute('data-id')) !== target.id) fails.push(`${file}: the target is not the first row after winning`);
+  if (!(await page.evaluate(() => shareText())).split('\n')[1].endsWith(' (with hint)')) fails.push(`${file}: share text lacks "(with hint)"`);
+  if (!/Hint used/.test(await page.locator('#res-best').textContent()) || !(await page.locator('#hinttxt').isVisible())) fails.push(`${file}: hint not shown as used after the win`);
   await page.keyboard.press('Escape');
 
   // Reset starts a new puzzle; names that must not match add no guess; Give up reveals the target
   await page.click('#reset');
   if (await dlg.isVisible()) fails.push(`${file}: results still open after Reset`);
   if (Number(await page.locator('#n').textContent()) !== 0 || await page.locator('#list .grow').count()) fails.push(`${file}: Reset did not clear guesses`);
+  if (await page.locator('#hintbtn').isVisible() || await page.locator('#hinttxt').isVisible()) fails.push(`${file}: Reset did not hide the hint`);
   await page.evaluate(id => courterTest.setTarget(id), target.id);
   const negatives = MUST_NOT_MATCH.countries;
   for (const bad of negatives) {
@@ -606,6 +621,7 @@ async function testHotColdPage(page, file, fails) {
   if (rec2.best !== n || rec2.plays !== 2) fails.push(`${file}: give up changed best or plays wrong: ${JSON.stringify(rec2)}`);
   const share = await page.evaluate(() => shareText());
   if (!/^Courter — Hot and cold\nGave up after 1 guess/.test(share) || !/[🟥-🟨🟦⬜]/u.test(share)) fails.push(`${file}: share text off: ${JSON.stringify(share)}`);
+  if (/with hint/.test(share)) fails.push(`${file}: share text mentions a hint that was not used`);
   await page.keyboard.press('Escape');
   return `${guesses + 1} guesses typed, ${negatives.length} must-not-match`;
 }
@@ -735,6 +751,27 @@ async function testDailyPage(browser, fails) {
   await page.close();
   h = await homeText(ctx, '2026-12-09');
   check(h.today === 'Today: missed' && h.streak === 'Streak 0', `home card after giving up: ${JSON.stringify(h)}`);
+  await ctx.close();
+
+  // (e) optional continent hint after 10 guesses: hidden before, shown after, persists in the saved day and the share text
+  ctx = await fresh(); page = await ctx.newPage(); await page.goto(url('2026-12-10'));
+  const hid = await target(page), others = await page.evaluate(id => DATA.quiz.filter(q => q.id !== id).slice(0, 10).map(q => q.name), hid);
+  const guessAll = names => page.evaluate(ns => ns.forEach(n => { inp.value = n; checkHot(true); }), names);
+  await guessAll(others.slice(0, 9));
+  check((await page.locator('#n').textContent()) === '9' && !(await page.locator('#hintbtn').isVisible()), 'Hint button should be hidden before 10 guesses');
+  await guessAll(others.slice(9));
+  check(await page.locator('#hintbtn').isVisible() && (await page.locator('#hintbtn').boundingBox()).height >= 44, 'Hint button should show (44px tall) after 10 guesses');
+  const wantHint = await page.evaluate(() => 'Hint: it\u2019s in ' + { western: 'the Americas', europe: 'Europe', africa: 'Africa', asia: 'Asia', oceania: 'Oceania' }[hotTarget.reg]);
+  await page.locator('#hintbtn').click();
+  check((await page.locator('#hinttxt').textContent()) === wantHint && !(await page.locator('#hintbtn').isVisible()), 'hint text should replace the button: ' + await page.locator('#hinttxt').textContent());
+  check(await page.evaluate(() => document.activeElement === inp), 'Hint click should leave focus in the input');
+  check((await page.evaluate(() => JSON.parse(localStorage.getItem('courter:daily:2026-12-10')).hint)) === true, 'hint not saved in the daily JSON');
+  await page.reload();
+  check((await page.locator('#hinttxt').textContent()) === wantHint && !(await page.locator('#hintbtn').isVisible()), 'hint not restored after reload');
+  await page.click('#give');
+  await dlg(page).waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+  check(/Hint used/.test(await resBest(page)) && /guesses \(with hint\) \u00b7 Streak/.test(await page.evaluate(() => shareText())), 'results/share should mention the hint: ' + JSON.stringify(await page.evaluate(() => shareText())));
+  check(await page.locator('#hinttxt').isVisible() && !(await page.locator('#hintbtn').isVisible()), 'revealed hint should stay after giving up');
   await ctx.close();
 
   // storage that throws: the page and the home card still work
@@ -1725,6 +1762,44 @@ async function runAxe(page, label, fails) {
   return res.length;
 }
 // Narrow phones: typed modes with Skip / Give up / Reset put the input on its own full-width line and the three buttons on the next.
+// "How to play": the help text lives in a panel over the map, opened by a title-row button.
+async function testHowTo(browser, file, fails) {
+  const ctx = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+  const page = await ctx.newPage();
+  await page.goto('file://' + path.join(DOCS, file));
+  const btn = page.locator('#howtobtn'), panel = page.locator('#howto');
+  const hint = await page.evaluate(() => DATA.hint);
+  const check = (ok, msg) => { if (!ok) fails.push(`${file}: how-to-play: ${msg}`); };
+  check(await panel.isHidden() && await page.locator('#hint').isHidden(), 'hint is visible before opening');
+  const bb = await btn.boundingBox();
+  check(bb.width >= 44 && bb.height >= 44, `button is ${bb.width}x${bb.height}`);
+  check((await btn.getAttribute('aria-label')) === 'How to play' && (await btn.getAttribute('aria-expanded')) === 'false', 'button aria attributes');
+  check(await btn.evaluate(b => b.classList.contains('new')), 'first-visit dot missing');
+  const map0 = await page.locator('#mapcard').boundingBox();
+  await btn.click();
+  await page.waitForTimeout(300);
+  check(await panel.isVisible() && (await page.locator('#hint').textContent()) === hint, 'panel not shown with DATA.hint');
+  check((await btn.getAttribute('aria-expanded')) === 'true', 'aria-expanded not true when open');
+  const map1 = await page.locator('#mapcard').boundingBox();
+  check(Math.abs(map1.y - map0.y) < 1 && Math.abs(map1.height - map0.height) < 1, 'map moved when the panel opened');
+  check(!(await btn.evaluate(b => b.classList.contains('new'))), 'first-visit dot stays after opening');
+  check((await page.evaluate(() => localStorage.getItem('courter:howto-seen'))) === '1', 'seen flag not stored');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  check(await panel.isHidden(), 'Escape did not close the panel');
+  await btn.click(); await page.waitForTimeout(250);
+  await btn.click(); await page.waitForTimeout(250);
+  check(await panel.isHidden(), 'second tap on the button did not close the panel');
+  await btn.click(); await page.waitForTimeout(250);
+  await page.locator('#howto-close').click(); await page.waitForTimeout(250);
+  check(await panel.isHidden(), 'close button did not close the panel');
+  await btn.click(); await page.waitForTimeout(250);
+  await page.mouse.click(200, 700); await page.waitForTimeout(250);
+  check(await panel.isHidden(), 'tapping outside did not close the panel');
+  await page.reload();
+  check(!(await page.locator('#howtobtn').evaluate(b => b.classList.contains('new'))), 'dot came back after reload');
+  await ctx.close();
+  return 'how to play panel';
+}
 async function testTwoRowHeader(browser, fails) {
   const measure = page => page.evaluate(() => {
     const r = e => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, w: b.width, h: b.height }; };
@@ -2118,6 +2193,12 @@ async function testPWA(browser, fails) {
   }
 
   for (const f of ['index.html', 'europe.html']) if (!filters.length && fs.existsSync(path.join(DOCS, f))) await testTheme(context, f, fails);
+  for (const f of ['europe.html', 'world-hotcold.html'])
+    if (fs.existsSync(path.join(DOCS, f)) && (!filters.length || filters.some(w => f.includes(w) || w === 'howto'))) {
+      const t0 = Date.now(), before = fails.length;
+      const r = await testHowTo(browser, f, fails).catch(e => { fails.push(`${f}: how-to-play crashed: ${e.message}`); return 'crashed'; });
+      console.log(`${fails.length > before ? 'FAIL' : 'PASS'}  ${f.padEnd(24)} ${r}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    }
 
   for (const [word, name, fn] of [['pwa', 'installable + offline  ', testPWA], ['layout', 'two-row header      ', testTwoRowHeader], ['a11y', 'accessibility (axe)  ', testA11y], ['a11y', 'accessibility markup ', testA11yStructure], ['keyboard', 'keyboard play       ', testKeyboard]])
     if (!filters.length || filters.some(w => word.includes(w) || w.includes(word) || (word === 'a11y' && /^(axe|access)/.test(w)))) {
