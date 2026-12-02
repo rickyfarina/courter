@@ -1948,8 +1948,8 @@ async function testKeyboard(browser, fails) {
   await p.goto('file://' + path.join(DOCS, 'europe.html'));
   await toTop(p);
   const order = [], rings = [];
-  for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); order.push(await active(p)); rings.push(await ring(p)); }
-  if (order.join() !== 'theme,inp,give,reset') fails.push(`europe.html: Tab order is ${order.join(', ')}, expected theme, inp, give, reset`);
+  for (let i = 0; i < 5; i++) { await p.keyboard.press('Tab'); order.push(await active(p)); rings.push(await ring(p)); }
+  if (order.join() !== 'howtobtn,theme,inp,give,reset') fails.push(`europe.html: Tab order is ${order.join(', ')}, expected howtobtn, theme, inp, give, reset`);
   const acc = await accent(p);
   for (let i = 0; i < rings.length; i++) if (rings[i] !== `solid 2px ${acc}`) fails.push(`europe.html: focus ring on ${order[i]} is "${rings[i]}", expected "solid 2px ${acc}"`);
   await p.keyboard.press('Shift+Tab');   // back to Give up
