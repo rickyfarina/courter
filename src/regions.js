@@ -16,6 +16,7 @@
 //   dynLabels    labels appear only when big enough on screen at the current zoom
 //   maxZoom      deepest zoom level (default 14)
 //   extraFrom10m ids pulled from the 10m file (Tuvalu only exists there)
+//   contBoxes    { western|europe|africa|asia|oceania: [[lon0,lat0],[lon1,lat1]] } hand-tuned framing of the World map's continent chips
 //   tapHint      the region-specific part of the help text
 
 const REGIONS = {
@@ -50,6 +51,7 @@ const REGIONS = {
     title: 'World', tapHint: 'zoom in', note: 'All 197 countries, including Vatican City, Kosovo, Palestine and Taiwan. Names appear on found countries once they are big enough to read. Dotted rings mark the tiniest countries.',
     tinyArea: 0, tinyDim: 10, maxZoom: 45, dynLabels: true, proj: 'equalearth',
     extraFrom10m: ['798'],
+    contBoxes: { western: [[-170, -56], [-30, 72]], europe: [[-25, 34], [60, 71]], africa: [[-26, -36], [60, 38]], asia: [[25, -11], [150, 56]], oceania: [[110, -48], [180, 10]] },
     extent: [[-180, -58], [180, 84]], lonRange: [-180, 180], latRange: [-60, 90],
     onlyBox: { '250': [[-10, 40], [12, 52]], '528': [[3, 50], [8, 54]], '578': [[-10, 57], [35, 82]] },
   },

@@ -98,7 +98,18 @@ function countryGeometry(R, ids) {
   }
   const H = Math.ceil(d3.geoPath(proj).bounds(corners)[1][1]);
   proj.clipExtent([[0, 0], [W, H]]);
-  return finishGeometry(kept, quizIds, proj, W, H);
+  const geo = finishGeometry(kept, quizIds, proj, W, H);
+  if (R.contBoxes) {   // hand-tuned continent boxes (lon/lat) -> map units; sample the edges, Equal Earth meridians/parallels curve
+    geo.contBoxes = {};
+    for (const [reg, [[a, b], [c, d]]] of Object.entries(R.contBoxes)) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let i = 0; i <= 20; i++) for (const [lo, la] of [[a + (c - a) * i / 20, b], [a + (c - a) * i / 20, d], [a, b + (d - b) * i / 20], [c, b + (d - b) * i / 20]]) {
+        const [x, y] = proj([lo, la]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      geo.contBoxes[reg] = [x0, y0, x1, y1].map(v => Math.round(v * 10) / 10);
+    }
+  }
+  return geo;
 }
 
 function usGeometry(R, ids) {
@@ -378,7 +389,7 @@ function buildPage(key, geo, entries, mode, dist) {
   const data = {
     W: geo.W, H: geo.H, mode, title: R.title, heading: meta.heading, placeholder: meta.placeholder, noun: meta.noun, thing: key === 'us' ? 'state' : 'country', hint: meta.hint,
     tinyArea: R.tinyArea || 0, noLabel: R.noLabel || [], tinyDim: R.tinyDim || 22, maxZoom: R.maxZoom || 14,
-    dynLabels: !!R.dynLabels, conts: key === 'world', atolls: R.atolls || [], context: geo.context, quiz,
+    dynLabels: !!R.dynLabels, conts: key === 'world', contBoxes: key === 'world' ? geo.contBoxes : undefined, atolls: R.atolls || [], context: geo.context, quiz,
   };
   // Hot and cold: border distances in km (rounded to 10; 0 = borders it) for each pair i < j in quiz order,
   // row by row: index of (i, j) is i * n - i * (i + 1) / 2 + (j - i - 1).
