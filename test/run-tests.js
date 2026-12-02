@@ -2429,6 +2429,46 @@ async function testPWA(browser, fails) {
     if ((await page.locator('#g10').textContent()) !== 'Size compare' || await page.locator('#g10').evaluate(h => h.closest('section').previousElementSibling.querySelector('h2').textContent) !== 'Borders') fails.push('index.html: Size compare card is not right after Borders');
     await page.close();
 
+    // Daily card: last-7-days strip, ending on ?date= (a week that crosses a DST change in many zones).
+    for (const seeded of [true, false]) {
+      const wc = await browser.newContext({ ...devices['iPhone 14 Pro'], viewport: { width: 390, height: 844 } });
+      const wp = await wc.newPage(), werrs = [];
+      wp.on('pageerror', e => werrs.push(e.message));
+      if (seeded) await wc.addInitScript(() => {
+        const sv = (d, v) => localStorage.setItem('courter:daily:' + d, typeof v === 'string' ? v : JSON.stringify(v));
+        sv('2026-03-25', { guesses: [1, 2, 3, 4], solved: true, gaveUp: false, ms: 1000 });
+        sv('2026-03-26', { guesses: [1, 2], solved: false, gaveUp: true, ms: 1000 });
+        sv('2026-03-27', '{not json');
+        sv('2026-03-28', { guesses: [5], solved: false, gaveUp: false, ms: 0 });
+        sv('2026-03-30', { guesses: [9], solved: true, gaveUp: false, ms: 500 });
+      });
+      await wp.goto('file://' + path.join(DOCS, 'index.html?date=2026-03-30'));
+      const cells = wp.locator('#daily-week > li'), tag = `index.html daily strip (${seeded ? 'seeded' : 'empty'})`;
+      if (await cells.count() !== 7) fails.push(`${tag}: expected 7 cells, got ${await cells.count()}`);
+      else {
+        const dates = await cells.evaluateAll(l => l.map(x => x.getAttribute('data-date')));
+        const want = ['2026-03-24', '2026-03-25', '2026-03-26', '2026-03-27', '2026-03-28', '2026-03-29', '2026-03-30'];
+        if (dates.join() !== want.join()) fails.push(`${tag}: dates ${dates.join()}`);
+        const states = await cells.evaluateAll(l => l.map(x => x.className.replace(' today', '')));
+        const wantS = seeded ? ['none', 'solved', 'missed', 'none', 'progress', 'none', 'solved'] : Array(7).fill('none');
+        if (states.join() !== wantS.join()) fails.push(`${tag}: states ${states.join()}`);
+        const labels = (await cells.evaluateAll(l => l.map(x => x.querySelector('.wl').textContent + ' ' + x.querySelector('.vh').textContent)));
+        const wantL = seeded
+          ? ['Tu Tuesday 24 March: not played', 'We Wednesday 25 March: solved in 4 guesses', 'Th Thursday 26 March: missed', 'Fr Friday 27 March: not played', 'Sa Saturday 28 March: in progress', 'Su Sunday 29 March: not played', 'Mo Monday 30 March: solved in 1 guess']
+          : ['Tu Tuesday 24 March: not played', 'We Wednesday 25 March: not played', 'Th Thursday 26 March: not played', 'Fr Friday 27 March: not played', 'Sa Saturday 28 March: not played', 'Su Sunday 29 March: not played', 'Mo Monday 30 March: not played'];
+        if (labels.join('|') !== wantL.join('|')) fails.push(`${tag}: labels ${JSON.stringify(labels)}`);
+        if (await wp.locator('#daily-week > li.today').count() !== 1 || await wp.locator('#daily-week > li:last-child.today').count() !== 1) fails.push(`${tag}: today is not the last cell`);
+        if (await wp.locator('#daily-week').getAttribute('aria-label') !== 'Last 7 days') fails.push(`${tag}: missing aria-label`);
+        if (await wp.locator('#daily-week .wm:not([aria-hidden=true])').count()) fails.push(`${tag}: marker not aria-hidden`);
+      }
+      const ov = await wp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (ov > 0) fails.push(`${tag}: horizontal overflow ${ov}px`);
+      const today = (await wp.locator('#daily-today').textContent());
+      if (today !== (seeded ? 'Today: solved in 1 guess' : 'Today: not played')) fails.push(`${tag}: status line "${today}"`);
+      for (const e of werrs) fails.push(`${tag}: ${e}`);
+      await wc.close();
+    }
+
     // Best scores: the home page reads courter:best:<slug> from localStorage.
     const bp = await context.newPage();
     const berrs = [];

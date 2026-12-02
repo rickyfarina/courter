@@ -70,6 +70,17 @@
   .game.daily .ghead { margin-bottom: var(--sp-3); }
   .dstat { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
   .dstat.done #daily-today { color: var(--found-text); font-weight: 600; }
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--sp-1); margin: 0 0 var(--sp-3); padding: 0; list-style: none; }
+  .week li { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 40px; min-width: 0; }
+  .week .wl { font-size: var(--fs-xs); line-height: 1; color: var(--muted); }
+  .week .today .wl { color: var(--ink); font-weight: 700; }
+  .week .wm { display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line); color: var(--on-accent); }
+  .week .today .wm { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--accent); }
+  .week .wm svg { width: 12px; height: 12px; display: block; }
+  .week .solved .wm { background: var(--found); border-color: var(--found); }
+  .week .missed .wm { background: var(--miss); border-color: var(--miss); }
+  .week .progress .wm { border-color: var(--accent); border-style: dashed; }
+  .week .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .daily-go { align-items: center; min-height: 52px; background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; font-size: var(--fs-md); }
   .daily-go:hover { filter: brightness(1.08); }
   footer { margin-top: var(--sp-5); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
@@ -101,6 +112,7 @@
         <div><h2 id="g0">Daily challenge</h2><p class="gdesc">One mystery country a day. Same puzzle for everyone.</p></div>
       </div>
       <p class="dstat" id="daily-status" aria-live="polite"><span id="daily-today">Today: not played</span><span id="daily-streak">Streak 0</span></p>
+      <ol class="week" id="daily-week" aria-label="Last 7 days"></ol>
       __DAILY__
     </section>
 
@@ -263,6 +275,29 @@
       else t = 'Today: in progress';
     }
     document.getElementById('daily-today').textContent = t;
+    (function () {   // last 7 days: solved / missed / in progress / not played, oldest first, ending on `day`
+      var ol = document.getElementById('daily-week'), p = day.split('-'), WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+        MO = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      var CK = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 6.4l2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      var XX = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+      for (var i = 6; i >= 0; i--) {
+        var d = new Date(+p[0], +p[1] - 1, +p[2] - i), key = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2), r = null;
+        try { r = JSON.parse(localStorage.getItem('courter:daily:' + key)); } catch (e) { r = null; }
+        var cls = 'none', txt = 'not played', mark = '';
+        if (r && typeof r === 'object' && Array.isArray(r.guesses)) {
+          var n = r.guesses.length;
+          if (r.solved) { cls = 'solved'; txt = 'solved in ' + n + (n === 1 ? ' guess' : ' guesses'); mark = CK; }
+          else if (r.gaveUp) { cls = 'missed'; txt = 'missed'; mark = XX; }
+          else if (n > 0) { cls = 'progress'; txt = 'in progress'; }
+        }
+        var li = document.createElement('li');
+        li.className = cls + (i === 0 ? ' today' : '');
+        li.setAttribute('data-date', key);
+        li.innerHTML = '<span class="wl" aria-hidden="true">' + WD[d.getDay()].slice(0, 2) + '</span><span class="wm" aria-hidden="true">' + mark + '</span><span class="vh"></span>';
+        li.lastChild.textContent = WD[d.getDay()] + ' ' + d.getDate() + ' ' + MO[d.getMonth()] + ': ' + txt;
+        ol.appendChild(li);
+      }
+    })();
     document.getElementById('daily-streak').textContent = 'Streak ' + streak;
     if (day !== n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2)) document.getElementById('daily-go').href = 'daily.html?date=' + day;
   })();
