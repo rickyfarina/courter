@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-02 (sixteenth run)
+
+**What changed**
+- **A new game: Look-alike flags.** Some flags are nearly twins: Chad and Romania, Indonesia and Monaco, Ireland and Côte d'Ivoire, the Netherlands and Luxembourg, and more (19 groups in all). This page names a country, outlines it on the World map, and shows its flag next to the flags it's most often confused with, so you have to spot the small difference. A round is 20 questions. Groups have 2, 3 or 4 flags, so you'll see 2 to 4 choices. A wrong pick tells you whose flag you tapped. The same group never comes up twice in a row. Find it on the home page under Flags → "Look-alike flags". That's 63 pages in all.
+- **Pick the currency now shows the symbol too.** Each choice shows the currency's name with its symbol underneath in smaller grey text, for example "Forint / Ft" or "Dollar / NZ$". The message after you answer includes it as well ("Hungarian forint (Ft)"). Screen readers say "Forint, symbol Ft". Where the symbol is the same as the name (Zimbabwe's ZiG) it's only shown once.
+- Every country now has a currency symbol in the data. Where the usual symbol is in a script many phones can't show, a common Latin form is used instead (for example "Tk" for the taka, "KHR" for the Cambodian riel).
+- New automatic tests play Look-alike flags rounds to 20/20, check every question's flags come from one group, and check the symbols on Pick the currency. All 63 pages pass.
+
+**What to try**
+- Home page → Flags → Look-alike flags → World. Look closely at Chad, Romania, Andorra and Moldova.
+- Open Pick the currency for Africa and see whether the symbols help.
+
+**Known issues**
+- Some symbols (₡, ₲, ₼, ₾, ₸ and similar) come from your phone's own fonts rather than the app's font, so they may look slightly different from the text around them.
+- The symbol sometimes gives the answer away (USh can only be Uganda's shilling).
+- With 19 groups and 20 questions, one group always comes up twice in a round (never back to back).
+
 ## 2026-12-02 (fifteenth run)
 
 **What changed**

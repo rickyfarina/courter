@@ -60,10 +60,10 @@ The user can reorder or add items at any time.
 - [x] (Already in place: role="list" rows and the spoken distance.) Make the guess list on Hot and cold a proper list for screen readers (role="list" and announce each new guess's distance).
 - [x] Flags: a "Flag → tap the map" version (the place-it mode with a flag instead of a name), as ROADMAP.md suggests.
 - [x] Pick the flag: on short phones (iPhone SE) the header with four flag buttons is tall; a compact layout (flags in one row of four) could kick in below ~700 px of height.
-- Flags: a "tricky flags" practice set of look-alikes (Chad/Romania, Indonesia/Monaco, Ireland/Côte d'Ivoire, Netherlands/Luxembourg) shown side by side.
+- [x] Flags: a "tricky flags" practice set of look-alikes (Chad/Romania, Indonesia/Monaco, Ireland/Côte d'Ivoire, Netherlands/Luxembourg) shown side by side.
 - [x] Name the flag: the small text box next to three buttons is tight on a 390 px phone; moving Skip/Give up/Reset to a second row would give the text box the full width.
 - Currencies: Oceania has no "name the country" page because only 4 of its currencies are used by just one country. A mixed Oceania + Asia page, or showing the currency code as an extra clue for shared units, could bring it back.
-- Pick the currency: show the currency symbol (for example ¥, ₹, €) on each choice button as a second clue; needs a symbol field in countries.js.
+- [x] Pick the currency: show the currency symbol (for example ¥, ₹, €) on each choice button as a second clue; needs a symbol field in countries.js.
 - Learn: a "practice my misses" button on the results card that replays only the places you skipped.
 - Learn and Pick the flag/currency: the first question's map glide can start before the page settles on the World page, so the first target sits near the edge; re-frame once fonts have loaded.
 - Daily: a small calendar on the home card showing the last 7 days (solved, missed, not played).
@@ -100,3 +100,7 @@ The user can reorder or add items at any time.
 - Flag on the map: an "easy" version that shows the continent under the flag, or zooms to the right continent first on the World page.
 - Flag on the map: the label "Tap this flag's country" wraps onto three lines beside the flag on phones; a shorter label ("Where is this?") would keep it on one or two.
 - Short phones: the compact one-row idea from Pick the flag could also help Pick the currency (two rows of two shorter buttons) and Size compare on iPhone SE.
+- Look-alike flags: after a wrong pick, show the two flags side by side for a second with their names under them, so the difference sticks.
+- Look-alike flags: a results-card line listing which pairs you mixed up most (for example "Chad ↔ Romania ×2").
+- Pick the currency: the symbol can give some answers away (USh is clearly Uganda's shilling); an optional "hard" switch could hide symbols.
+- The "Which flag is Chad" prompt on Pick the flag and Look-alike flags has no question mark.

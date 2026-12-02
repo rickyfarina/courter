@@ -8,7 +8,7 @@ Every quiz is a single web page with all its map data built in. There is no
 server and nothing is downloaded while you play, so it can be hosted for free as
 plain files.
 
-## What's included (62 quizzes)
+## What's included (63 quizzes)
 
 | Quiz | Pages | Answers |
 |---|---|---|
