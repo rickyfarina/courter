@@ -21,7 +21,26 @@
   html, body { margin: 0; color: var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-  __BG_CSS__
+  /* Spinning globe behind the home page (drawn by the script at the bottom). */
+  .sky { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(120% 80% at 50% 10%, #0c2a4d 0%, #061428 50%, #020617 100%); }
+  .sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sky::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgba(2,6,23,.55), rgba(2,6,23,0) 30%, rgba(2,6,23,0) 70%, rgba(2,6,23,.6)); }
+  /* The card that grows to fill the screen when you pick a quiz. Its final look matches the top of a quiz page. */
+  .expand { position: fixed; z-index: 50; overflow: hidden; border-radius: 22px; pointer-events: none;
+    background: radial-gradient(110% 70% at 50% 0%, #0c2a4d 0%, #071a33 45%, #020617 100%);
+    transition: top .42s cubic-bezier(.3,.8,.2,1), left .42s cubic-bezier(.3,.8,.2,1), width .42s cubic-bezier(.3,.8,.2,1),
+      height .42s cubic-bezier(.3,.8,.2,1), border-radius .42s cubic-bezier(.3,.8,.2,1); }
+  .expand::before { content: ""; position: absolute; inset: 0; background: rgba(15,23,42,.92); transition: opacity .42s; }
+  .expand.full { border-radius: 0; }
+  .expand.full::before { opacity: 0; }
+  .expand .inner { position: absolute; top: 0; left: 50%; width: min(100vw, 760px); transform: translateX(-50%);
+    padding: calc(max(12px, env(safe-area-inset-top)) + 10px + 48px) 16px 0; opacity: 0; transition: opacity .3s .12s; }
+  .expand.full .inner { opacity: 1; }
+  .expand .eb { font-size: 12px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--warn); margin-top: 2px; }
+  .expand .tt { font-family: var(--round); font-size: 30px; line-height: 1.05; margin-top: 2px; font-weight: 750; letter-spacing: -.02em; }
+  .card.leaving { opacity: 0; transition: opacity .15s; }
   .wrap { max-width: 880px; margin: 0 auto;
     padding: calc(40px + env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom)); }
   header { margin-bottom: 28px; }
@@ -61,7 +80,7 @@
 </style>
 </head>
 <body>
-__BG_HTML__
+<div class="sky" aria-hidden="true"><canvas id="globe"></canvas></div>
 <div class="wrap">
   <header>
     <div class="logo">
@@ -81,5 +100,114 @@ __BG_HTML__
 
   <footer>Works offline once loaded. Nothing you type leaves your phone.</footer>
 </div>
+<script>
+// ---------- spinning globe ----------
+// Land outlines (lon*2, lat*2 pairs) are drawn with an orthographic ("seen from space") projection
+// that turns a little every frame. Parts on the far side are folded onto the globe's edge.
+const LAND = __GLOBE__;
+const cv = document.getElementById('globe'), g = cv.getContext('2d');
+const RAD = Math.PI / 180, TILT = 18 * RAD;           // look slightly down on the northern hemisphere
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let w = 0, h = 0, cx = 0, cy = 0, R = 0, spin = 20, last = 0, raf = 0;
+function size() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  w = innerWidth; h = innerHeight; cv.width = w * dpr; cv.height = h * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  R = Math.min(w * .85, h * .42); cx = w / 2; cy = h * .56;
+}
+const sT = Math.sin(TILT), cT = Math.cos(TILT);
+let P = [0, 0, false];
+function proj(lon, lat) {              // -> screen x, y and whether it faces us
+  const l = (lon + spin) * RAD, f = lat * RAD, cf = Math.cos(f), sf = Math.sin(f), cl = Math.cos(l);
+  P[0] = cx + R * cf * Math.sin(l);
+  P[1] = cy - R * (cT * sf - sT * cf * cl);
+  P[2] = sT * sf + cT * cf * cl >= 0;
+  return P;
+}
+const wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+function ring(r) {
+  const n = r.length / 2, X = new Float32Array(n), Y = new Float32Array(n), V = new Uint8Array(n);
+  let first = -1;
+  for (let i = 0; i < n; i++) { proj(r[2 * i] / 2, r[2 * i + 1] / 2); X[i] = P[0]; Y[i] = P[1]; V[i] = P[2]; if (P[2] && first < 0) first = i; }
+  if (first < 0) return;                       // entirely on the far side
+  g.moveTo(X[first], Y[first]);
+  let hidden = false, a0 = 0, acc = 0, prev = 0;
+  for (let k = 1; k <= n; k++) {
+    const j = (first + k) % n, ang = Math.atan2(Y[j] - cy, X[j] - cx);
+    if (!V[j]) {
+      if (!hidden) { hidden = true; a0 = ang; acc = ang; } else acc += wrap(ang - prev);
+      prev = ang;
+    } else {
+      if (hidden) { acc += wrap(ang - prev); g.arc(cx, cy, R, a0, acc, acc < a0); hidden = false; }
+      g.lineTo(X[j], Y[j]);
+    }
+  }
+}
+function line(pts) {                     // graticule line, skipping the far side
+  let on = false;
+  for (const [lo, la] of pts) { proj(lo, la); if (P[2]) { on ? g.lineTo(P[0], P[1]) : g.moveTo(P[0], P[1]); on = true; } else on = false; }
+}
+const GRAT = [];
+for (let lo = -180; lo < 180; lo += 30) { const m = []; for (let la = -80; la <= 80; la += 4) m.push([lo, la]); GRAT.push(m); }
+for (let la = -60; la <= 60; la += 30) { const m = []; for (let lo = -180; lo <= 180; lo += 4) m.push([lo, la]); GRAT.push(m); }
+function draw() {
+  g.clearRect(0, 0, w, h);
+  const glow = g.createRadialGradient(cx, cy, R * .95, cx, cy, R * 1.25);   // atmosphere
+  glow.addColorStop(0, 'rgba(96,165,250,.28)'); glow.addColorStop(1, 'rgba(96,165,250,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, w, h);
+  const sea = g.createRadialGradient(cx - R * .35, cy - R * .45, R * .1, cx, cy, R);
+  sea.addColorStop(0, '#1e4f8a'); sea.addColorStop(.6, '#0d2a52'); sea.addColorStop(1, '#071a35');
+  g.beginPath(); g.arc(cx, cy, R, 0, 2 * Math.PI); g.fillStyle = sea; g.fill();
+  g.save(); g.clip();
+  g.beginPath(); for (const m of GRAT) line(m);
+  g.strokeStyle = 'rgba(147,197,253,.12)'; g.lineWidth = 1; g.stroke();
+  g.beginPath(); for (const r of LAND) ring(r);
+  g.fillStyle = 'rgba(52,211,153,.30)'; g.fill('evenodd');
+  g.strokeStyle = 'rgba(110,231,183,.45)'; g.lineWidth = 1; g.stroke();
+  const shade = g.createRadialGradient(cx - R * .3, cy - R * .4, R * .2, cx, cy, R * 1.05);  // night side
+  shade.addColorStop(0, 'rgba(2,6,23,0)'); shade.addColorStop(1, 'rgba(2,6,23,.55)');
+  g.fillStyle = shade; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  g.restore();
+}
+function frame(t) {
+  raf = 0;
+  if (last) spin += Math.min(50, t - last) * .006;   // about one turn a minute
+  last = t; draw();
+  if (!still && !document.hidden) raf = requestAnimationFrame(frame);
+}
+size(); draw();
+addEventListener('resize', () => { size(); draw(); });
+document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden && !still && !raf) raf = requestAnimationFrame(frame); });
+if (!still) raf = requestAnimationFrame(frame);
+
+// ---------- tap a quiz: its card grows to fill the screen, then the game opens ----------
+let opening = false;
+document.querySelectorAll('.mode').forEach(a => a.addEventListener('click', e => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button || opening) return;   // new-tab clicks behave normally
+  if (still) return;                                                          // reduce motion: just go
+  e.preventDefault(); opening = true;
+  const card = a.closest('.card'), r = card.getBoundingClientRect();
+  const ov = document.createElement('div');
+  ov.className = 'expand';
+  ov.innerHTML = '<div class="inner"><div class="eb"></div><div class="tt"></div></div>';
+  ov.querySelector('.eb').textContent = a.dataset.eyebrow; ov.querySelector('.tt').textContent = a.dataset.title;
+  Object.assign(ov.style, { top: r.top + 'px', left: r.left + 'px', width: r.width + 'px', height: r.height + 'px' });
+  document.body.appendChild(ov);
+  card.classList.add('leaving');
+  ov.getBoundingClientRect();                                                 // start from the card's size
+  ov.classList.add('full');
+  Object.assign(ov.style, { top: '0px', left: '0px', width: '100vw', height: '100vh' });
+  let gone = false;
+  const go = () => { if (!gone) { gone = true; location.href = a.href; } };
+  ov.addEventListener('transitionend', ev => { if (ev.propertyName === 'height') go(); });
+  setTimeout(go, 600);                                                        // in case transitionend never fires
+}));
+// Coming back with the Back button can restore this page from memory: remove the grown card.
+addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  document.querySelectorAll('.expand').forEach(el => el.remove());
+  document.querySelectorAll('.card.leaving').forEach(el => el.classList.remove('leaving'));
+  opening = false;
+});
+</script>
 </body>
 </html>

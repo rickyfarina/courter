@@ -278,6 +278,26 @@ function background() {
   return { html, css };
 }
 
+// Coastlines for the spinning globe on the home page: each land outline as a flat list of
+// [lon*2, lat*2, lon*2, lat*2, ...] whole numbers (half-degree detail is plenty for a background).
+// The page draws them itself every frame, so the globe can turn smoothly without images.
+function globeData() {
+  const land = readJson('world-atlas/land-110m.json'), rings = [];
+  for (const f of topojson.feature(land, land.objects.land).features) {
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    for (const p of polys) {
+      const flat = [];
+      for (const [x, y] of p[0]) {
+        const a = Math.round(x * 2), b = Math.round(y * 2);
+        if (flat.length && flat[flat.length - 2] === a && flat[flat.length - 1] === b) continue;
+        flat.push(a, b);
+      }
+      if (flat.length >= 8) rings.push(flat);
+    }
+  }
+  return JSON.stringify(rings);
+}
+
 // A small silhouette of each region for its card on the home page.
 function thumbnail(key) {
   const W = 160;
@@ -295,7 +315,7 @@ function thumbnail(key) {
 }
 
 // ---------- home page ----------
-function buildIndex(pages, bg) {
+function buildIndex(pages) {
   const order = ['world', ...COUNTRY_REGIONS, 'us'];
   const MODE_LABEL = { names: k => k === 'us' ? 'States' : 'Countries', capitals: () => 'Capitals', place: () => 'Place it' };
   const cards = order.map(k => {
@@ -303,7 +323,7 @@ function buildIndex(pages, bg) {
     if (!mine.length) return '';
     const t = thumbnail(k), count = mine[0].count, R = REGIONS[k];
     const modes = ['names', 'capitals', 'place'].map(m => mine.find(p => p.mode === m)).filter(Boolean)
-      .map(p => `<a class="mode mode-${p.mode}" href="${p.file}">${MODE_LABEL[p.mode](k)}</a>`).join('');
+      .map(p => `<a class="mode mode-${p.mode}" href="${p.file}" data-eyebrow="${R.title}" data-title="${p.mode === 'place' ? 'Place it' : MODE_LABEL[p.mode](k)}">${MODE_LABEL[p.mode](k)}</a>`).join('');
     return `<section class="card${k === 'world' ? ' feature' : ''}">
       <svg class="thumb" viewBox="0 0 ${t.W} ${t.H}" aria-hidden="true"><path d="${t.d}"/></svg>
       <div class="meta"><h2>${R.title}</h2><span>${count} ${k === 'us' ? 'states' : 'countries'}</span></div>
@@ -311,7 +331,7 @@ function buildIndex(pages, bg) {
     </section>`;
   }).join('\n    ');
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
-    .replace('__BG_CSS__', () => bg.css).replace('__BG_HTML__', () => bg.html).replace('__CARDS__', () => cards);
+    .replace('__GLOBE__', () => globeData()).replace('__CARDS__', () => cards);
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');
 }
@@ -324,4 +344,4 @@ const keys = only ? [only] : ['world', ...COUNTRY_REGIONS, 'us'];
 for (const k of keys) if (!REGIONS[k]) { console.error(`Unknown map "${k}". Use one of: ${Object.keys(REGIONS).join(', ')}`); process.exit(1); }
 const BG = background();
 const pages = keys.flatMap(buildMap);
-if (!only) buildIndex(pages, BG);
+if (!only) buildIndex(pages);
