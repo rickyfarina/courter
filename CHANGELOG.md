@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-02 (eleventh run)
+
+**What changed**
+- **Continent buttons now keep score.** On the World pages, each continent button above the map shows how many you've found there, for example "Europe 12/45". When you finish a continent, its number turns green. This works on every World page with a found list: countries, capitals, Place it, Learn, the flag and currency quizzes. It doesn't show on Hot and cold, the Daily challenge or Borders, where it wouldn't mean anything.
+- **The continent buttons follow the map.** If you drag, pinch or scroll the map by hand, the button for the continent you're looking at lights up once you stop. If you zoom all the way out, "All" lights up. Over open sea, none does.
+- **More room to type on phones.** In Learn, Name the flag, Name the country (currencies) and Borders, the text box now has a full line to itself. Skip, Give up and Reset sit in a row underneath as three equal buttons. Computers keep the single row.
+- Fixed a home-page test that sometimes failed for no real reason (the Play again row).
+- New automatic tests check the continent counters, the buttons following the map, and the new phone layout. All 56 pages pass.
+
+**What to try**
+- Open the World countries quiz, type a few European countries and watch "Europe 0/45" count up. Then drag the map over to Africa and let go: the Africa button should light up.
+- Open Learn → Europe on your phone: the text box should run the full width, with the three buttons below.
+
+**Known issues**
+- Double-tapping the map or using the + / − buttons doesn't change which continent button is lit. Only dragging, pinching and scrolling do.
+- On Learn pages there's still a small empty gap between the buttons and the map on phones.
+
 ## 2026-12-02 (tenth run)
 
 **What changed**

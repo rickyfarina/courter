@@ -49,8 +49,8 @@ The user can reorder or add items at any time.
 - [x] Results card: on 100% runs, add a short confetti-free celebration (pulse the score tile) and show the previous best time beside the new one.
 - [x] Home page: a "Continue" row showing the quiz you played most recently (the saved `last` date makes this easy).
 - Share text could include a simple row of squares per region on the world quiz (found vs missed), made from plain characters.
-- Continent chips could light up automatically to show which continent you're looking at after you pan by hand (today only "All" re-highlights, via the fit button).
-- World quiz: a small per-continent counter on each continent chip (for example "Europe 12/45").
+- [x] Continent chips could light up automatically to show which continent you're looking at after you pan by hand (today only "All" re-highlights, via the fit button).
+- [x] World quiz: a small per-continent counter on each continent chip (for example "Europe 12/45").
 - Continent boxes for the world map are worked out from country centres; a hand-tuned box per continent (stored in regions.js) would frame Europe and Oceania more tightly.
 - Portrait phones: the hint text under the map is now below the fold; consider a collapsible "How to play" line instead.
 - Hot and cold: a "Daily" version with one seeded mystery country per day would tie in neatly with the Daily challenge item.
@@ -61,7 +61,7 @@ The user can reorder or add items at any time.
 - Flags: a "Flag → tap the map" version (the place-it mode with a flag instead of a name), as ROADMAP.md suggests.
 - Pick the flag: on short phones (iPhone SE) the header with four flag buttons is tall; a compact layout (flags in one row of four) could kick in below ~700 px of height.
 - Flags: a "tricky flags" practice set of look-alikes (Chad/Romania, Indonesia/Monaco, Ireland/Côte d'Ivoire, Netherlands/Luxembourg) shown side by side.
-- Name the flag: the small text box next to three buttons is tight on a 390 px phone; moving Skip/Give up/Reset to a second row would give the text box the full width.
+- [x] Name the flag: the small text box next to three buttons is tight on a 390 px phone; moving Skip/Give up/Reset to a second row would give the text box the full width.
 - Currencies: Oceania has no "name the country" page because only 4 of its currencies are used by just one country. A mixed Oceania + Asia page, or showing the currency code as an extra clue for shared units, could bring it back.
 - Pick the currency: show the currency symbol (for example ¥, ₹, €) on each choice button as a second clue; needs a symbol field in countries.js.
 - Learn: a "practice my misses" button on the results card that replays only the places you skipped.
@@ -84,4 +84,6 @@ The user can reorder or add items at any time.
 - Map names: on phones at full view, long names (Democratic Republic of the Congo, Central African Republic) are now hidden until you zoom in, because they no longer fit. Wrapping long names onto two lines, or using a short display form on the map only, would keep more names visible.
 - Map names: on the Europe page Russia's name point sits far east, outside the starting view, so Russia shows no name until you pan. Picking the label point inside the visible part of the map would fix this.
 - Continue row: it only knows about quizzes you finished (or gave up). Saving `last` when a quiz starts would also catch quizzes you left halfway.
-
+- Continent chips: double-tap zoom and the + / − buttons don't update which chip is lit (only dragging, pinching and the mouse wheel do).
+- Learn and other typed modes: the empty status line under the buttons leaves a small gap above the map on phones; hiding it until it has text would give the map a few more pixels.
+- World quiz results card: a per-continent breakdown (for example "Africa 50/54") using the new chip counters.
