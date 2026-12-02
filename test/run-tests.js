@@ -54,6 +54,41 @@ const AMBIGUOUS = [
 const FONT_HOST = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 
 // Theme toggle: data-theme is set on load, #theme flips it, the choice survives a reload, no console errors.
+// First question framing: the webfont arrives late (1.5 s), which can change the header and the map's size after the
+// first glide has been computed. Once fonts and the glide settle, the target must sit in the middle of the map.
+async function testFirstFrame(browser, file, fails) {
+  const ctx = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+  try {
+    await ctx.route('**/*.woff2', async r => { await new Promise(res => setTimeout(res, 1500)); r.continue(); });
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const page = await ctx.newPage(), errs = [];
+      page.on('pageerror', e => errs.push(e.message));
+      await page.goto('file://' + path.join(DOCS, file));
+      // islands that wrap the map edge or huge shapes clamp against the world's border: judge a mid-map target only
+      const mid = await page.evaluate(() => { const t = current(); return t.cx > .25 * W && t.cx < .75 * W && t.w < .12 * W && t.h < .2 * H; });
+      if (!mid) { await page.close(); continue; }
+      await page.waitForFunction(() => document.fonts.status === 'loaded');
+      await page.waitForTimeout(900);   // the re-frame glide
+      const r = await page.evaluate(() => {
+        const s = svg.getBoundingClientRect(), t = current().el.getBoundingClientRect();
+        return { fx: (t.left + t.width / 2 - s.left) / s.width, fy: (t.top + t.height / 2 - s.top) / s.height, name: current().name };
+      });
+      if (r.fx < .2 || r.fx > .8 || r.fy < .2 || r.fy > .8) fails.push(`${file}: first target ${r.name} sits at ${r.fx.toFixed(2)},${r.fy.toFixed(2)} of the map after the font loaded`);
+      // once the user has panned, a later size change must not re-frame
+      await page.mouse.move(200, 500); await page.evaluate(() => { document.dispatchEvent(new Event('pointerdown')); });
+      const before = await page.evaluate(() => JSON.stringify(view));
+      await page.evaluate(() => { document.querySelector('.top').style.paddingBottom = '40px'; });
+      await page.waitForTimeout(500);
+      if (await page.evaluate(() => JSON.stringify(view)) !== before) fails.push(`${file}: the view was re-framed after the user interacted`);
+      for (const e of errs) fails.push(`${file}: ${e}`);
+      await page.close();
+      return `first target centred after a late font (${r.name} ${r.fx.toFixed(2)}, ${r.fy.toFixed(2)})`;
+    }
+    fails.push(`${file}: no mid-map first target in 8 tries`);
+  } finally { await ctx.close(); }
+  return '';
+}
+
 async function testTheme(context, file, fails) {
   const page = await context.newPage();
   const errors = [];
@@ -1216,7 +1251,7 @@ async function testFlagpickPage(page, file, fails) {
     live: document.querySelector('#hot').getAttribute('aria-live'), tgt: document.getElementById('target').textContent,
   }));
   if (lay.inp !== 'none') fails.push(`${file}: the text input is visible`);
-  if (lay.ask !== `Which flag is ${nameOf(first)}`) fails.push(`${file}: prompt is "${lay.ask}"`);
+  if (lay.ask.replace(/ \?$/, '?') !== `Which flag is ${nameOf(first)}?`) fails.push(`${file}: prompt is "${lay.ask}"`);
   if (lay.bs.length !== 4) fails.push(`${file}: ${lay.bs.length} option buttons`);
   lay.bs.forEach((b, i) => {
     if (b.label !== `Flag option ${i + 1}`) fails.push(`${file}: option ${i + 1} aria-label is "${b.label}"`);
@@ -1332,6 +1367,9 @@ async function testFlagtwinsPage(page, file, fails) {
   const nextFrom = (id, ms) => page.waitForFunction(id => (current() && current().id) !== id, id, { timeout: ms }).then(() => true, () => false);
   if (data.round !== ROUND || data.quiz.some(x => x.ask && !LOOK.flat().includes(x.name))) fails.push(`${file}: data has round ${data.round} or asks a country outside the look-alike groups`);
   if (Number(await page.locator('#tot').textContent()) !== ROUND) fails.push(`${file}: total shows ${await page.locator('#tot').textContent()}, expected ${ROUND}`);
+
+  const pq = await page.evaluate(() => ({ ask: document.getElementById('ask').innerText.replace(/\s+/g, ' ').trim(), tgt: document.getElementById('target').textContent }));
+  if (pq.ask.replace(/ \?$/, '?') !== `Which flag is ${pq.tgt}?` || /\?/.test(pq.tgt)) fails.push(`${file}: prompt is "${pq.ask}" (target "${pq.tgt}")`);
 
   // (a) layout at two phone sizes (a fresh page each)
   for (const vp of [{ width: 375, height: 667 }, { width: 390, height: 844 }]) {
@@ -1558,7 +1596,7 @@ async function testCurrpickPage(page, file, fails) {
     live: document.querySelector('#hot').getAttribute('aria-live'), sw: document.documentElement.scrollWidth, iw: innerWidth,
   }));
   if (lay.inp !== 'none') fails.push(`${file}: the text input is visible`);
-  if (lay.ask !== `Currency of ${nameOf(first)}`) fails.push(`${file}: prompt is "${lay.ask}"`);
+  if (lay.ask.replace(/ \?$/, '?') !== `Currency of ${nameOf(first)}?`) fails.push(`${file}: prompt is "${lay.ask}"`);
   if (lay.bs.length !== 4) fails.push(`${file}: ${lay.bs.length} option buttons`);
   lay.bs.forEach((b, i) => {
     if (!new RegExp(`^Currency option ${i + 1}: `).test(b.label)) fails.push(`${file}: option ${i + 1} aria-label is "${b.label}"`);
@@ -2573,6 +2611,7 @@ async function testPWA(browser, fails) {
       const chipSummary = file === 'world.html' ? await testWorldChips(page, file, mine) : '';
       summary = mode === 'place' ? await testPlacePage(page, file, mine) : mode === 'flagplace' ? await testFlagplacePage(page, file, mine) : mode === 'hotcold' ? await testHotColdPage(page, file, mine) : mode === 'flags' ? await testFlagsPage(page, file, mine) : mode === 'flagpick' ? await testFlagpickPage(page, file, mine) : mode === 'flagtwins' ? await testFlagtwinsPage(page, file, mine) : mode === 'currency' ? await testCurrencyPage(page, file, mine) : mode === 'currpick' ? await testCurrpickPage(page, file, mine) : mode === 'sizearea' || mode === 'sizepop' ? await testSizePage(page, file, mine) : mode === 'learn' ? await testLearnPage(page, file, mine) : mode === 'borders' ? await testBordersPage(page, file, mine) : await testTypingPage(page, file, mine);
       summary += chipSummary;
+      if (['world-learn.html', 'world-flagpick.html'].includes(file)) summary += '; ' + await testFirstFrame(browser, file, mine);
       if (mode !== 'place' && mode !== 'flagplace' && summary && ZOOM_PAGES.includes(file) && !['hotcold','flags','flagpick','flagtwins','currency','currpick','sizearea','sizepop','learn','borders'].includes(mode)) summary += await testZoom(page, file, mine);
     } catch (e) { mine.push(`${file}: crashed: ${e.message}`); }
     for (const e of errors) mine.push(`${file}: ${e}`);
