@@ -37,7 +37,8 @@
   .wrap { max-width: 760px; margin: 0 auto; padding: 12px 12px 40px; }
   .top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: var(--sp-2) 0 10px; }
   .titlerow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-1); }
-  h1 { font-size: var(--fs-lg); margin: 0; font-weight: 600; letter-spacing: -.01em; min-width: 0; }
+  h1 { font-size: var(--fs-lg); margin: 0; font-weight: 600; letter-spacing: -.01em; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .titlebtns { display: flex; gap: var(--sp-2); flex: none; }
   .stats { display: flex; align-items: baseline; gap: 14px; margin-bottom: var(--sp-2); }
   .score { font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
   .score small { font-size: var(--fs-md); color: var(--muted); font-weight: 500; }
@@ -96,7 +97,22 @@
     border-radius: var(--r-sm); padding: 6px 10px; font-size: var(--fs-sm); font-weight: 600; opacity: 0; transition: opacity var(--dur) var(--ease);
     pointer-events: none; }
   .tip.on { opacity: 1; }
-  .hint { color: var(--muted); font-size: var(--fs-sm); margin: 8px 2px; }
+  /* How to play: a card over the top of the map (never pushes it down) */
+  .howto-btn { position: relative; }
+  .howto-btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+  .howto-btn.new::after { content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent); animation: howto-pulse 1.8s ease-out infinite; }
+  @keyframes howto-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+  .howto { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 4; max-height: calc(100% - 16px); overflow-y: auto;
+    touch-action: pan-y; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md);
+    padding: var(--sp-3) var(--sp-4) var(--sp-4); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    opacity: 0; visibility: hidden; transform: translateY(-8px);
+    transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), visibility 0s linear var(--dur-fast); }
+  .howto.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+  .howto-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-1); }
+  .howto h2 { margin: 0; font-size: var(--fs-md); font-weight: 650; }
+  .howto-close { margin: -6px -10px -6px 0; }
+  .hint { color: var(--muted); font-size: var(--fs-sm); margin: 0; line-height: 1.45; }
   .list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .chip { font-size: var(--fs-sm); padding: var(--sp-1) 10px; border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--line); }
   .chip.miss { border-color: var(--miss); color: var(--miss-text); }
@@ -192,11 +208,14 @@
   .ring.g { stroke: var(--gc); stroke-dasharray: none; stroke-width: var(--rswf, 2); }
   .hotcold .row { flex-wrap: wrap; }
   .hotcold .ask { display: flex; flex: 1 1 100%; padding: 6px 12px; font-size: var(--fs-md); border-color: var(--line); }
+  .hotcold .ask .hintbtn { margin: -4px -6px -4px auto; min-height: 44px; flex: none; }
+  .hotcold .ask .hintbtn[hidden], .hotcold .ask .hinttxt[hidden] { display: none; }
+  .hotcold .ask .hinttxt { margin-left: auto; flex: none; color: var(--ink); font-size: var(--fs-sm); font-weight: 650; white-space: nowrap; }
+  .hotcold .ask.hinted b { flex: 0 1 auto; }
   .hotcold .ask .ico { width: 20px; height: 20px; color: var(--accent); }
   .hotcold #inp { flex: 1 1 0; }
   .hotcold .stats .bar i { background: linear-gradient(90deg, var(--h5), var(--h4), var(--h3), var(--h2), var(--h1)); }
   .hotcold .list { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
-  .hotcold .hint { margin-top: var(--sp-4); }
   .ddate { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
   .resbtns a.btn { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; width: 100%; padding: 0 var(--sp-4);
     border-radius: var(--r-md); border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: var(--fs-md); text-decoration: none; }
@@ -261,7 +280,10 @@
   <div class="top">
     <div class="titlerow">
       <h1 id="title"></h1>
-      <button id="theme" class="theme-btn" type="button" aria-label="Switch to light theme"><span class="sun"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><span class="moon"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span></button>
+      <div class="titlebtns">
+        <button type="button" id="howtobtn" class="theme-btn howto-btn" aria-label="How to play" aria-expanded="false" aria-controls="howto"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.2-2.6 3.8"/><circle cx="12" cy="17.2" r=".9" fill="currentColor" stroke="none"/></svg></button>
+        <button id="theme" class="theme-btn" type="button" aria-label="Switch to light theme"><span class="sun"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><span class="moon"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span></button>
+      </div>
     </div>
     <div class="stats">
       <div class="score"><span id="n">0</span><small> / <span id="tot"></span></small></div>
@@ -269,7 +291,7 @@
       <div class="time" id="time">0:00</div>
     </div>
     <div class="row">
-      <div class="ask" id="ask"><span>Find</span><b id="target"></b></div>
+      <div class="ask" id="ask"><span>Find</span><b id="target"></b><button type="button" class="hintbtn" id="hintbtn" hidden>Hint</button><span class="hinttxt" id="hinttxt" hidden></span></div>
       <input type="text" id="inp" placeholder="Type…" autocomplete="off" autocapitalize="off"
              autocorrect="off" spellcheck="false" enterkeyhint="done">
       <button id="give">Give up</button>
@@ -289,8 +311,12 @@
       <button id="zfit" aria-label="Reset view"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
     </div>
     <div class="tip" id="tip"></div>
+    <div class="howto" id="howto" role="region" aria-labelledby="howto-h">
+      <div class="howto-head"><h2 id="howto-h">How to play</h2>
+        <button type="button" class="howto-close theme-btn" id="howto-close" aria-label="Close how to play"><svg class="ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="hint" id="hint"></div>
+    </div>
   </div>
-  <div class="hint" id="hint"></div>
   <div class="done" id="done"></div>
   <div class="list" id="list" role="list" aria-label="Answers so far"></div>
 </main>
@@ -354,6 +380,23 @@ document.getElementById('list').setAttribute('aria-label', HOT ? 'Your guesses, 
 // In the capitals quizzes the answer is the capital and `place` is its country or state.
 const tipText = it => it.place ? `${it.name} \u2014 ${it.place}` : it.name;
 document.getElementById('hint').textContent = DATA.hint;
+{ // How to play panel: open/close, first-visit dot
+  const btn = document.getElementById('howtobtn'), panel = document.getElementById('howto'), closeBtn = document.getElementById('howto-close');
+  const SEEN = 'courter:howto-seen';
+  try { if (!localStorage.getItem(SEEN)) btn.classList.add('new'); } catch (e) {}
+  const setOpen = (on, viaKey) => {
+    panel.classList.toggle('on', on); btn.setAttribute('aria-expanded', on);
+    if (on) {
+      btn.classList.remove('new'); try { localStorage.setItem(SEEN, '1'); } catch (e) {}
+      if (viaKey) closeBtn.focus({ preventScroll: true });
+    } else if (panel.contains(document.activeElement)) btn.focus({ preventScroll: true });
+  };
+  btn.addEventListener('mousedown', e => e.preventDefault());   // keep focus (and the phone keyboard) in the text input
+  btn.addEventListener('click', e => setOpen(!panel.classList.contains('on'), e.detail === 0));
+  closeBtn.addEventListener('click', () => setOpen(false));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel.classList.contains('on') && !document.getElementById('res').classList.contains('on')) setOpen(false); });
+  document.addEventListener('pointerdown', e => { if (panel.classList.contains('on') && !panel.contains(e.target) && !btn.contains(e.target)) setOpen(false); });
+}
 document.getElementById('tot').textContent = SIZE ? 15 : DATA.quiz.filter(q => q.ask !== false).length;
 if (HOT) document.querySelector('.score').innerHTML = '<small>Guesses </small><span id="n">0</span>';
 
@@ -512,11 +555,15 @@ const CONTS = [['all', 'All'], ['western', 'Americas'], ['europe', 'Europe'], ['
 function contView(reg) {
   if (reg === 'all') return initialView();
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  const maxHalf = .04 * W;                          // a huge or antimeridian-wrapped shape (Russia, Fiji) must not stretch its continent
-  const xs = items.filter(it => it.reg === reg).map(it => it.cx).sort((p, q) => p - q), med = xs[xs.length >> 1];
-  for (const it of items) if (it.reg === reg && Math.abs(it.cx - med) < .35 * W) {   // skip islands wrapped to the other map edge
-    const hw = Math.min(it.w / 2, maxHalf), hh = Math.min(it.h / 2, maxHalf);
-    x0 = Math.min(x0, it.cx - hw); x1 = Math.max(x1, it.cx + hw); y0 = Math.min(y0, it.cy - hh); y1 = Math.max(y1, it.cy + hh);
+  const cb = DATA.contBoxes && DATA.contBoxes[reg];
+  if (cb) [x0, y0, x1, y1] = cb;
+  else {
+    const maxHalf = .04 * W;                          // a huge or antimeridian-wrapped shape (Russia, Fiji) must not stretch its continent
+    const xs = items.filter(it => it.reg === reg).map(it => it.cx).sort((p, q) => p - q), med = xs[xs.length >> 1];
+    for (const it of items) if (it.reg === reg && Math.abs(it.cx - med) < .35 * W) {   // skip islands wrapped to the other map edge
+      const hw = Math.min(it.w / 2, maxHalf), hh = Math.min(it.h / 2, maxHalf);
+      x0 = Math.min(x0, it.cx - hw); x1 = Math.max(x1, it.cx + hw); y0 = Math.min(y0, it.cy - hh); y1 = Math.max(y1, it.cy + hh);
+    }
   }
   if (x0 > x1) return initialView();
   const bw = (x1 - x0) * 1.12, bh = (y1 - y0) * 1.12;   // ~6% padding each side
@@ -1424,7 +1471,7 @@ function shownStreak(r) { return r.lastSolvedDate >= isoDay(Date.parse(DAILY_DAT
 function dailySave(solved, gaveUp, ms) {
   if (restoring) return;
   const guesses = hotRows.filter(g => g.kind === 'guess' || g.kind === 'win').sort((a, b) => a.n - b.n).map(g => g.it.id);
-  writeJson(DAILY_KEY, { guesses, solved, gaveUp, ms: ms != null ? ms : started ? Date.now() - t0 : 0 });
+  writeJson(DAILY_KEY, { guesses, solved, gaveUp, hint: hintUsed, ms: ms != null ? ms : started ? Date.now() - t0 : 0 });
 }
 function dailyFinish(n, secs, won) {
   dailySave(won, !won, secs * 1000);
@@ -1445,6 +1492,16 @@ function startNextCountdown() {
   };
   tick(); clearInterval(nextTimer); nextTimer = setInterval(tick, 1000);
 }
+const HINT_REG = { western: 'the Americas', europe: 'Europe', africa: 'Africa', asia: 'Asia', oceania: 'Oceania' };
+let hintUsed = false;
+function hintText() { const r = hotTarget && HINT_REG[hotTarget.reg]; return r ? `Hint: it\u2019s in ${r}` : ''; }
+function hintSync() {
+  if (!HOT) return;
+  const btn = document.getElementById('hintbtn'), txt = document.getElementById('hinttxt');
+  btn.hidden = !(nGuess >= 10 && !over && !hintUsed && hintText());
+  txt.hidden = !hintUsed; txt.textContent = hintUsed ? hintText() : '';
+  document.getElementById('ask').classList.toggle('hinted', hintUsed);
+}
 let hotTarget = null, nGuess = 0, hotLog = [], hotRows = [], freshN = 0, freshT = 0;
 function hotBar() {
   if (!HOT) return;
@@ -1455,7 +1512,7 @@ function hotBar() {
 function hotReset() {
   hotTarget = DAILY ? dailyTarget : items[Math.floor(Math.random() * items.length)];
   nGuess = 0; hotLog = []; hotRows = []; freshN = 0; clearTimeout(freshT);
-  listEl.innerHTML = ''; hot(''); hotBar();
+  hintUsed = false; listEl.innerHTML = ''; hot(''); hotBar(); hintSync();
 }
 // zoom/pan so a place sits in the middle at a sensible size
 function viewOn(it) {
@@ -1498,7 +1555,7 @@ function addGuess(it) {
   hotRows.push({ it, d, band, n: nGuess, kind: 'guess' });
   freshN = nGuess; clearTimeout(freshT);
   freshT = setTimeout(() => { freshN = 0; const f = listEl.querySelector('.new'); if (f) f.classList.remove('new'); }, 1200);
-  renderGuesses(); hotBar();
+  renderGuesses(); hotBar(); hintSync();
   pulse(it); showTip(hotTip(it));
   hotMsg(band === 0 ? `${BAND_WORD[0]} — borders it` : `${BAND_WORD[band]} — ${d.toLocaleString('en-US')} km away`, band, it);
   if (DAILY) dailySave(false, false);
@@ -1557,7 +1614,8 @@ function finishHot(gaveUp) {
   doneEl.classList.add('on');
   giveBtn.textContent = 'Results';
   const saved = DAILY ? null : saveBestHot(nGuess, secs, !gaveUp), near = bestGuess();
-  lastRes = { hot: true, won: !gaveUp, n: nGuess, secs };
+  lastRes = { hot: true, won: !gaveUp, n: nGuess, secs, hint: hintUsed };
+  hintSync();
   document.getElementById('res-h').textContent = gaveUp ? 'Not this time' : 'Found it';
   document.getElementById('res-sub').textContent = gaveUp ? `The mystery country was ${t.name}.` : `${t.name} — ${DATA.heading}`;
   document.getElementById('res-l1').textContent = 'Guesses'; document.getElementById('res-score').textContent = nGuess;
@@ -1574,6 +1632,7 @@ function finishHot(gaveUp) {
   bestEl.classList.toggle('new', saved.isNew);
   bestEl.textContent = saved.isNew ? 'New best!' : r.best > 0 ? `Best: ${r.best} ${r.best === 1 ? 'guess' : 'guesses'}${r.bestTime != null ? ' in ' + fmt(r.bestTime) : ''}` : '';
   }
+  if (hintUsed) bestEl.textContent += (bestEl.textContent ? ' \u00b7 ' : '') + 'Hint used';
   document.getElementById('res-miss').style.display = 'none';
   say('Finished: ' + doneEl.textContent);
   shareBtn.textContent = 'Share';
@@ -1583,13 +1642,12 @@ function hotShareText() {
   const sq = hotLog.map(b => b === 'w' ? '🟩' : BAND_EMOJI[b]), rows = [];
   for (let i = 0; i < sq.length; i += 10) rows.push(sq.slice(i, i + 10).join(''));
   if (DAILY) return `Courter Daily #${DAILY_N}\n` + rows.join('\n') + '\n' + (lastRes.won ? `Found in ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'}` : `Gave up after ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'}`) +
-    ` \u00b7 Streak ${lastRes.streak}\n` + (/^https?:/.test(location.href) ? location.href.split('?')[0] + '\n' : '');
+    (lastRes.hint ? ' (with hint)' : '') + ` \u00b7 Streak ${lastRes.streak}\n` + (/^https?:/.test(location.href) ? location.href.split('?')[0] + '\n' : '');
   return 'Courter — Hot and cold\n' + (lastRes.won ? `Found in ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'} (${fmt(lastRes.secs)})` : `Gave up after ${lastRes.n} ${lastRes.n === 1 ? 'guess' : 'guesses'} (${fmt(lastRes.secs)})`) +
-    '\n' + rows.join('\n') + '\n' + (/^https?:/.test(location.href) ? location.href + '\n' : '');
+    (lastRes.hint ? ' (with hint)' : '') + '\n' + rows.join('\n') + '\n' + (/^https?:/.test(location.href) ? location.href + '\n' : '');
 }
 if (HOT) {
   const ask = document.getElementById('ask'); ask.querySelector('span').innerHTML = ICON.thermometer; targetEl.textContent = 'Mystery country';
-  document.getElementById('hint').parentNode.append(document.getElementById('hint'));   // the hint goes below the guess list
   hotReset();
   if (DAILY) {
     const h = document.getElementById('title'), d = new Date(DAILY_DATE + 'T12:00:00');
@@ -1603,13 +1661,25 @@ if (HOT) {
     // restore today's saved guesses (partial or finished); nothing is written back while replaying
     const sv = readJson(DAILY_KEY);
     if (sv && Array.isArray(sv.guesses) && sv.guesses.every(id => byId[id])) {
-      restoring = true; restoredMs = Number.isFinite(sv.ms) ? sv.ms : 0;
+      hintUsed = sv.hint === true; restoring = true; restoredMs = Number.isFinite(sv.ms) ? sv.ms : 0;
       for (const id of sv.guesses) { if (over) break; const it = byId[id]; if (it === hotTarget) winHot(it); else if (it.gd == null) addGuess(it); }
       if (sv.gaveUp && !over) finish(true);
-      restoring = false;
+      restoring = false; hintSync();
       if (!over && sv.guesses.length) { start(); t0 = Date.now() - restoredMs; timeEl.textContent = fmt(Math.floor(restoredMs / 1000)); }
       if (over) giveBtn.focus();
     }
+  }
+  {
+    const hb = document.getElementById('hintbtn');
+    let hadFocusHint = false;
+    hb.addEventListener('pointerdown', e => { hadFocusHint = document.activeElement === inp; e.preventDefault(); });
+    hb.addEventListener('mousedown', e => e.preventDefault());       // keeps the text input (and the phone keyboard) focused
+    hb.addEventListener('click', () => {
+      if (over || hintUsed || !hintText()) return;
+      hintUsed = true; hintSync(); say(hintText()); if (DAILY) dailySave(false, false);
+      if ((hadFocusHint || document.activeElement === document.body) && !inp.disabled) inp.focus();
+      hadFocusHint = false;
+    });
   }
   // used by the tests: read or choose the hidden country (re-colours guesses already made)
   window.courterTest = {
