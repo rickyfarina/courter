@@ -997,7 +997,7 @@ const clash = (a, b) => CPICK ? a.currencyUnit === b.currencyUnit : twins(a, b);
 function paintChoice(b, it) {
   if (CPICK) {   // unit name plus its symbol as a muted second line
     const n = document.createElement('span'), s = document.createElement('span');
-    n.className = 'nm'; n.textContent = it.currencyUnit; s.className = 'sym'; s.textContent = it.currencySymbol; b.append(n, s); return;
+    n.className = 'nm'; n.textContent = it.currencyUnit; s.className = 'sym'; s.textContent = it.currencySymbol; s.hidden = it.currencySymbol === it.currencyUnit; b.append(n, s); return;
   }
   const im = new Image(); im.alt = ''; im.src = it.flag; b.append(im);
 }
