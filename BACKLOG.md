@@ -46,8 +46,8 @@ The user can reorder or add items at any time.
 
 ## Ideas added by agents
 <!-- Agents: add new ideas here -->
-- Results card: on 100% runs, add a short confetti-free celebration (pulse the score tile) and show the previous best time beside the new one.
-- Home page: a "Continue" row showing the quiz you played most recently (the saved `last` date makes this easy).
+- [x] Results card: on 100% runs, add a short confetti-free celebration (pulse the score tile) and show the previous best time beside the new one.
+- [x] Home page: a "Continue" row showing the quiz you played most recently (the saved `last` date makes this easy).
 - Share text could include a simple row of squares per region on the world quiz (found vs missed), made from plain characters.
 - Continent chips could light up automatically to show which continent you're looking at after you pan by hand (today only "All" re-highlights, via the fit button).
 - World quiz: a small per-continent counter on each continent chip (for example "Europe 12/45").
@@ -81,3 +81,7 @@ The user can reorder or add items at any time.
 - Home page: a small "Install Courter" tip for iPhone users (Share → Add to Home Screen), shown once and dismissible, and hidden when already running as an installed app.
 - Performance: the World pages carry about 1 MB of map data inline (about 300 KB compressed). Simplifying the shapes a little, or sharing one world map file between the World pages so it's downloaded once, would make the big pages open faster on slow connections and give Lighthouse more headroom.
 - Installed app: the light theme keeps a dark status bar (`black` style); matching it to the theme would look neater.
+- Map names: on phones at full view, long names (Democratic Republic of the Congo, Central African Republic) are now hidden until you zoom in, because they no longer fit. Wrapping long names onto two lines, or using a short display form on the map only, would keep more names visible.
+- Map names: on the Europe page Russia's name point sits far east, outside the starting view, so Russia shows no name until you pan. Picking the label point inside the visible part of the map would fix this.
+- Continue row: it only knows about quizzes you finished (or gave up). Saving `last` when a quiz starts would also catch quizzes you left halfway.
+

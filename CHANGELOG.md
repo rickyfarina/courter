@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-02 (tenth run)
+
+**What changed**
+- **Zooming feels better (brought over from the overnight build).**
+  - Country names now sit right in the middle of their country at every zoom level. They used to drift down as you zoomed in.
+  - Each name is placed in the roomiest spot inside the country, not at the shape's centre. The centre could land outside the country: the United States' name used to land in Canada, and Chile's in Argentina.
+  - Pinching follows your fingers: the spot between them stays under them, even if you slide while you pinch.
+  - The invisible tap circles around tiny countries no longer grow when you zoom in far. They used to cover the neighbours (Slovenia's covered part of Austria). They disappear once the country is big enough to tap directly.
+  - Names stay the same size on screen on every page. On phones, a name is shown only when it fits across its country, so long names like "Democratic Republic of the Congo" appear once you zoom in.
+- **Results card:** when you beat your best, it now shows what you beat, for example "New best! Was 1:40" or "New best! Was 31 / 45". On a perfect run, the score tile gives a short pulse.
+- **Home page:** a new "Play again" row at the top takes you straight back to the quiz you played last, with when you played it (today, yesterday, 3 days ago). It's hidden until you've finished a quiz.
+- The automatic tests now also check names stay centred while zooming, pinch and double-tap zoom, the tap circles, the "Was …" line, the pulse and the Play again row. All 56 pages pass.
+
+**What to try**
+- Open Europe on your phone, type a few countries, then pinch in on them while sliding your fingers. The map should stay under your fingers and the names in the middle.
+- Finish any quiz, then go back to the home page: the Play again row should point to it.
+- Play a small quiz (Oceania) twice to 100%, faster the second time, and watch for "New best! Was …".
+
+**Known issues**
+- On phones at full view, a few big countries now show no name until you zoom in a little (for example Mauritania and South Africa on the Africa page), because the name doesn't fit inside them.
+- On the Europe page Russia's name only shows after you pan east.
+- The Play again row only remembers quizzes you finished or gave up, not ones you left halfway.
+
 ## 2026-12-01 (ninth run)
 
 **What changed**
