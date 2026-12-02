@@ -180,6 +180,21 @@
     .flagpick .opt { min-height: 52px; padding: var(--sp-1) 2px; }
     .flagpick .opt img { height: 40px; width: auto; max-width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
   }
+  @media (min-height: 701px) and (max-width: 699px) {
+    .twin .opts:not([hidden]) { grid-template-columns: repeat(4, 1fr); gap: var(--sp-1); margin-top: var(--sp-1); }
+    .twin .opt { min-height: 52px; padding: var(--sp-1) 2px; }
+    .twin .opt img { height: 40px; width: auto; max-width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+  }
+  /* look-alike flags: 2 or 3 choices sit in one row and share the width (wider, not tiny); on tall screens they stay a 2-column grid unless 3 */
+  .opts[data-n="2"]:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .opts[data-n="3"]:not([hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1); }
+  .opts[data-n="3"] .opt img { height: auto; width: 100%; max-height: 56px; object-fit: contain; }
+  @media (max-width: 699px) {
+    .flagpick .opts[data-n="3"]:not([hidden]) { grid-template-columns: repeat(3, 1fr); }
+    .flagpick .opts[data-n="2"]:not([hidden]) { grid-template-columns: repeat(2, 1fr); }
+    .flagpick .opts[data-n="2"] .opt img { height: 44px; width: auto; }
+    .flagpick .opts[data-n="3"] .opt img { height: 44px; width: auto; }
+  }
   .opt.ok { border-color: var(--found); background: color-mix(in srgb, var(--found) 28%, var(--card)); animation: optpulse .3s var(--ease); }
   .opt.no { border-color: var(--miss); background: color-mix(in srgb, var(--miss) 28%, var(--card)); animation: shake .25s; }
   @keyframes optpulse { 40% { transform: scale(1.05); } }
@@ -394,12 +409,14 @@ if (BORD) document.body.classList.add('learn', 'bord');
 const TYPED = FLAGS || LEARN || CURR;   // the typed-answer-for-the-current-target modes
 document.querySelector('.top .row').classList.toggle('two', FLAGS || LEARN || CURR || BORD);   // typed answer + three buttons (#give, #quit, #reset): two lines on narrow screens (CSS)
 const CPICK = DATA.mode === 'currpick';   // "pick the currency": like pick the flag, but the four choices are currency names
-const FPICK = DATA.mode === 'flagpick' || CPICK;   // "pick the flag": the page names a country and outlines it on the map; you pick its flag (or currency) from 4
+const TWIN = DATA.mode === 'flagtwins';   // "look-alike flags": pick the flag, but a round is 20 countries from the look-alike groups and the choices are the target's own group
+const FPICK = DATA.mode === 'flagpick' || TWIN || CPICK;   // "pick the flag": the page names a country and outlines it on the map; you pick its flag (or currency) from 4
 if (FPICK) document.body.classList.add('fpick');
 const SIZE = DATA.mode === 'sizearea' || DATA.mode === 'sizepop';   // "size compare": 15 pairs of countries; pick the bigger (area) or more populous one (pick-the-flag skeleton: prompt line, buttons in #opts, Skip / Give up / Reset)
 const SIZE_METRIC = DATA.mode === 'sizepop' ? 'pop' : 'area';
 if (SIZE) document.body.classList.add('fpick', 'size');
 if (CPICK) document.body.classList.add('cpick');
+if (TWIN) document.body.classList.add('twin');   // look-alike flags: the one-row layout on every phone height, so the map keeps one size from question to question
 if (FPICK && !CPICK) document.body.classList.add('flagpick');   // flag choices only (not currency text, not size compare): compact one-row layout on short phones
 document.getElementById('title').textContent = DATA.heading;
 inp.placeholder = DATA.placeholder;
@@ -482,7 +499,8 @@ function fitSize() {
   const natural = cw * H / W;
   let h = natural;
   if (ih > iw && iw < 700) { const sm = HOT || TYPED || FPICK || BORD || SIZE, cap = (sm ? .42 : .62) * ih; h = Math.min(Math.max(natural, (sm ? .38 : .5) * ih), cap); }
-  if (FPICK && !CPICK && ih > iw && iw < 700 && ih <= 700) {   // compact flag pick (one row of flags): the map takes the room the header gave back, down to the bottom of the screen
+  if (FPICK && !CPICK && ih > iw && iw < 700 && (ih <= 700 || TWIN)) {   // look-alike flags: the map fills the rest of the screen on every phone height
+       // compact flag pick (one row of flags): the map takes the room the header gave back, down to the bottom of the screen
     const top = svg.getBoundingClientRect().top + window.scrollY;
     h = Math.min(Math.max(h, ih - top - 14), .62 * ih);
   }
@@ -610,7 +628,7 @@ if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map fra
   const row = document.getElementById('conts'); row.hidden = false;
   const btns = {}, ccs = {}, ctot = {};
   // Per-continent found counters: only in modes with a progressive found set (not hot-and-cold, daily or borders).
-  const COUNTERS = !HOT && !BORD;
+  const COUNTERS = !HOT && !BORD && !TWIN;   // look-alike rounds change the set of asked countries each time, so no per-continent totals
   for (const it of pool) ctot[it.reg] = (ctot[it.reg] || 0) + 1;
   chipCounts = () => {
     if (!COUNTERS) return;
@@ -1002,13 +1020,14 @@ const clash = (a, b) => CPICK ? a.currencyUnit === b.currencyUnit : twins(a, b);
 function paintChoice(b, it) {
   if (CPICK) {   // unit name plus its symbol as a muted second line
     const n = document.createElement('span'), s = document.createElement('span');
-    n.className = 'nm'; n.textContent = it.currencyUnit; s.className = 'sym'; s.textContent = it.currencySymbol; b.append(n, s); return;
+    n.className = 'nm'; n.textContent = it.currencyUnit; s.className = 'sym'; s.textContent = it.currencySymbol; s.hidden = it.currencySymbol === it.currencyUnit; b.append(n, s); return;
   }
   const im = new Image(); im.alt = ''; im.src = it.flag; b.append(im);
 }
 // The correct choice plus 3 distractors from other countries on this page (same continent first on the world page), shuffled.
 // Currencies: all four units differ, so exactly one is right.
 function choicesFor(t) {
+  if (TWIN) return shuf(items.filter(i => i.grp === t.grp));   // the target plus the rest of its look-alike group: 2 to 4 flags, never padded
   const rest = pool.filter(i => i !== t), same = DATA.conts ? rest.filter(i => i.reg === t.reg) : [];
   const out = [t];
   for (const i of [...shuf(same), ...shuf(rest.filter(i => !same.includes(i)))]) if (out.length < 4 && !out.some(o => clash(o, i))) out.push(i);
@@ -1024,7 +1043,7 @@ function highlight(t) {   // outline one country as the current target (null cle
 const kbdInOpts = () => { const a = document.activeElement; return !!(a && a !== document.body && optsEl.contains(a) && a.matches(':focus-visible')); };
 function showChoices(t) {
   const ch = queued && queued.t === t ? queued.ch : choicesFor(t), refocus = kbdInOpts();
-  optsEl.textContent = ''; opts = [];
+  optsEl.textContent = ''; opts = []; optsEl.dataset.n = ch.length;
   ch.forEach((it, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-label', (CPICK ? 'Currency option ' : 'Flag option ') + (i + 1) + (CPICK ? ': ' + it.currencyUnit + ', symbol ' + it.currencySymbol : ''));
     paintChoice(b, it); b.onclick = () => pick(i);
@@ -1079,9 +1098,25 @@ function showTarget() {
   }
   targetEl.textContent = t ? t.name : '';
 }
+// Look-alike round: DATA.round countries, each from a random group that still has an unasked member (no country twice).
+// Returns indexes into items. pool is refilled with exactly these, so score, progress, results and Give up count one round.
+function twinRound() {
+  const groups = {};
+  items.forEach((it, i) => { if (it.grp !== undefined) (groups[it.grp] = groups[it.grp] || []).push(i); });
+  const left = Object.entries(groups).map(([g, m]) => ({ g, m: shuf(m), used: 0 })), out = [];
+  let prev = null;
+  while (out.length < DATA.round && left.some(x => x.m.length)) {
+    const live = left.filter(x => x.m.length), other = live.filter(x => x !== prev), cand = other.length ? other : live;   // never the previous question's group unless nothing else is left
+    const fresh = cand.filter(x => !x.used), from = fresh.length ? fresh : cand;   // every group is used once before any repeats
+    prev = from[Math.floor(Math.random() * from.length)];
+    prev.used++; out.push(prev.m.pop());
+  }
+  return out;
+}
 function placeReset() {
   order = items.map((_, i) => i).filter(i => items[i].ask !== false);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  if (TWIN) { order = twinRound(); pool.length = 0; pool.push(...order.map(i => items[i])); document.getElementById('tot').textContent = pool.length; }
   pos = 0; tries = 0; lastKm = null; hot(''); clearTimeout(nextT); locked = false; queued = null; optsEl.hidden = false; showTarget();
 }
 function forceTarget(id) { // used by the tests: make `id` the current target
