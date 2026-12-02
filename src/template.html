@@ -163,6 +163,7 @@
   .hot { display: none; min-height: 20px; margin: var(--sp-2) 2px 0; font-size: var(--fs-sm); font-weight: 600; }
   .place .hot, .hotcold .hot, .flags .hot, .learn .hot, .curr .hot, .fpick .hot { display: block; }
   .hot .ico { display: inline-block; vertical-align: -.2em; margin-right: 4px; }
+  .hot:empty:not([data-used]) { min-height: 0; margin: 0; }   /* no gap above the map until the first message; once used it keeps its line so the map does not jump on later answers */
   .hot.good { color: var(--found-text); }
   .hot.bad { color: var(--miss-text); }
   .c.wrong { fill: var(--warn); }
@@ -536,10 +537,11 @@ if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map fra
     });
   }
   // after a hand pan/zoom settles, press the chip of the continent that fills the view (or none)
-  chipSync = () => {
+  // afterAnim (double-tap, + / -): wait for the glide to end, then sync; otherwise a running glide is a chip click's, which keeps its chip
+  chipSync = afterAnim => {
     clearTimeout(syncT);
     const run = () => {
-      if (performance.now() < animUntil) return;   // a chip click's own glide keeps its chip
+      if (performance.now() < animUntil) { if (afterAnim) syncT = setTimeout(run, animUntil - performance.now() + 30); return; }
       if (view.w >= .9 * initialView().w) return press('all');
       const vw = view.w, vh = view.w * aspect; let best = '', share = 0;
       for (const [reg] of CONTS) if (reg !== 'all') {
@@ -555,8 +557,8 @@ if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map fra
   document.getElementById('zfit').addEventListener('click', () => { clearTimeout(syncT); press('all'); });
   chipCounts();
 }
-document.getElementById('zin').onclick = () => { animateTo(zoomTarget(.5, view.x + view.w / 2, view.y + view.h / 2)); };
-document.getElementById('zout').onclick = () => { animateTo(zoomTarget(2, view.x + view.w / 2, view.y + view.h / 2)); };
+document.getElementById('zin').onclick = () => { animateTo(zoomTarget(.5, view.x + view.w / 2, view.y + view.h / 2)); chipSync(true); };
+document.getElementById('zout').onclick = () => { animateTo(zoomTarget(2, view.x + view.w / 2, view.y + view.h / 2)); chipSync(true); };
 document.getElementById('zfit').onclick = () => animateTo(initialView());
 svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); animUntil = 0; rect = null; chipSync(); const [px, py] = toSvg(e.clientX, e.clientY);
   zoomAt(Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0025)), px, py); }, { passive: false });
@@ -596,7 +598,7 @@ function endPtr(e) {
     if (moved < 12 && downTarget) {
       const now = performance.now();
       if (!PLACE && now - lastTap < 320 && Math.hypot(e.clientX - lastTapXY[0], e.clientY - lastTapXY[1]) < 30) {   // double-tap zoom in
-        const [px, py] = toSvg(e.clientX, e.clientY); animateTo(zoomTarget(.45, px, py)); lastTap = 0;
+        const [px, py] = toSvg(e.clientX, e.clientY); animateTo(zoomTarget(.45, px, py)); chipSync(true); lastTap = 0;
       } else { lastTap = now; lastTapXY = [e.clientX, e.clientY]; tapCountry(downTarget, e); }
     }
     rect = null;
@@ -881,6 +883,7 @@ const ICON = { check: '__ICON_check__', close: '__ICON_close__', arrowUp: '__ICO
 // The status line. `sr` ({pre, post}) adds screen-reader-only words around the visible text, e.g. the running count.
 function hot(txt, cls, icon, deg, sr) {
   hotEl.textContent = txt;
+  if (txt) hotEl.dataset.used = '1';
   if (sr) for (const [k, t] of [['pre', sr.pre], ['post', sr.post]]) if (t) {
     const e = document.createElement('span'); e.className = 'sr-only'; e.textContent = t;
     if (k === 'pre') hotEl.prepend(e); else hotEl.append(e);

@@ -451,6 +451,19 @@ async function testWorldChips(page, file, fails) {
   await page.mouse.move(cx, cy); await page.mouse.wheel(0, -1500); await page.waitForTimeout(500);
   await page.mouse.wheel(0, 3000); await page.waitForTimeout(500);
   if (await pressedReg() !== 'all') fails.push(`${file}: "All" not pressed after wheel zooming back out (${await pressedReg()})`);
+  // + / - buttons and double-tap zoom also move the lit chip once their glide ends (polled: timing varies)
+  const waitPressed = (pred, ms = 4000) => page.waitForFunction(p => { const on = [...document.querySelectorAll('#conts .chip')].filter(c => c.getAttribute('aria-pressed') === 'true').map(c => c.dataset.reg).join(','); return new Function('on', 'return ' + p)(on); }, pred, { timeout: ms }).then(() => true, () => false);
+  await page.locator('#conts .chip[data-reg="europe"]').click(); await page.waitForTimeout(500);
+  await page.locator('#zin').click();
+  if (!await waitPressed("on === 'europe'")) fails.push(`${file}: Europe chip lost after + (${await pressedReg()})`);
+  for (let i = 0; i < 6 && await pressedReg() !== 'all'; i++) { await page.locator('#zout').click(); await page.waitForTimeout(400); }
+  if (!await waitPressed("on === 'all'")) fails.push(`${file}: "All" not pressed after zooming out with the - button (${await pressedReg()})`);
+  const dbl = await page.evaluate(() => {   // screen point of Africa's biggest country
+    const it = items.filter(i => i.reg === 'africa').sort((a, b) => b.w * b.h - a.w * a.h)[0], r = svg.getBoundingClientRect();
+    return [r.left + (it.cx - view.x) / view.w * r.width, r.top + (it.cy - view.y) / view.h * r.height];
+  });
+  await page.mouse.click(dbl[0], dbl[1]); await page.mouse.click(dbl[0], dbl[1]);
+  if (!await waitPressed("on !== 'all' && on !== ''")) fails.push(`${file}: after double-tap zoom on Africa the pressed chip is "${await pressedReg()}", want a continent`);
   await page.evaluate(() => reset());
   return ', continent chips checked';
 }
