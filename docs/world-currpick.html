@@ -181,6 +181,7 @@
   .hot { display: none; min-height: 20px; margin: var(--sp-2) 2px 0; font-size: var(--fs-sm); font-weight: 600; }
   .place .hot, .hotcold .hot, .flags .hot, .learn .hot, .curr .hot, .fpick .hot { display: block; }
   .hot .ico { display: inline-block; vertical-align: -.2em; margin-right: 4px; }
+  .hot:empty:not([data-used]) { min-height: 0; margin: 0; }   /* no gap above the map until the first message; once used it keeps its line so the map does not jump on later answers */
   .hot.good { color: var(--found-text); }
   .hot.bad { color: var(--miss-text); }
   .c.wrong { fill: var(--warn); }
@@ -238,6 +239,14 @@
   .tile span { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-xs); }
   .resbest { margin: var(--sp-3) 0 0; min-height: 20px; text-align: center; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
   .resbest.new { color: var(--accent); font-weight: 700; }
+  .rescont { margin-top: var(--sp-3); }
+  .rescont ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--sp-4); }
+  .rescont li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px var(--sp-2); font-size: var(--fs-xs); color: var(--muted); min-width: 0; }
+  .rescont li b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .rescont li i { grid-column: 1 / -1; display: block; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .rescont li i::after { content: ""; display: block; height: 100%; width: var(--p, 0%); background: var(--accent); border-radius: 2px; }
+  .rescont li.done b { color: var(--found-text); }
+  .rescont li.done i::after { background: var(--found); }
   .resmiss { margin-top: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); }
   .resmiss summary { padding: var(--sp-3); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
   .resmiss ul { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-3); max-height: 26vh; overflow-y: auto; font-size: var(--fs-sm); color: var(--miss-text); }
@@ -296,6 +305,7 @@
     </div>
     <p class="resbest" id="res-best"></p>
     <p class="resbest" id="res-next" hidden></p>
+    <div class="rescont" id="res-conts" hidden><ul id="res-conts-list" aria-label="Score by continent"></ul></div>
     <details class="resmiss" id="res-miss" open><summary id="res-miss-h"></summary><ul id="res-miss-list" tabindex="0" aria-label="Missed answers"></ul></details>
     <div class="resbtns">
       <button class="primary" id="res-again">Play again</button>
@@ -514,6 +524,7 @@ function contView(reg) {
   return clampXY((x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w * aspect / 2, w);
 }
 let chipSync = () => {}, chipCounts = () => {}, syncT = 0;
+let contRows = () => null;   // per-continent [label, found, total] rows for the results card + share text (world pages with counters only)
 if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map frames each pair itself
   const row = document.getElementById('conts'); row.hidden = false;
   const btns = {}, ccs = {}, ctot = {};
@@ -530,6 +541,10 @@ if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map fra
       btns[reg].setAttribute('aria-label', `${label} ${n}/${t}, ${n} of ${t} found`);
     }
   };
+  if (COUNTERS) contRows = () => {
+    const f = {}; for (const it of pool) if (it.found) f[it.reg] = (f[it.reg] || 0) + 1;
+    return CONTS.filter(([reg]) => reg !== 'all' && ctot[reg]).map(([reg, label]) => [label, f[reg] || 0, ctot[reg]]);
+  };
   const press = reg => { for (const k in btns) btns[k].setAttribute('aria-pressed', k === reg ? 'true' : 'false'); };
   for (const [reg, label] of CONTS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.dataset.reg = reg;
@@ -545,10 +560,11 @@ if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map fra
     });
   }
   // after a hand pan/zoom settles, press the chip of the continent that fills the view (or none)
-  chipSync = () => {
+  // afterAnim (double-tap, + / -): wait for the glide to end, then sync; otherwise a running glide is a chip click's, which keeps its chip
+  chipSync = afterAnim => {
     clearTimeout(syncT);
-    syncT = setTimeout(() => {
-      if (performance.now() < animUntil) return;   // a chip click's own glide keeps its chip
+    const run = () => {
+      if (performance.now() < animUntil) { if (afterAnim) syncT = setTimeout(run, animUntil - performance.now() + 30); return; }
       if (view.w >= .9 * initialView().w) return press('all');
       const vw = view.w, vh = view.w * aspect; let best = '', share = 0;
       for (const [reg] of CONTS) if (reg !== 'all') {
@@ -558,13 +574,14 @@ if (DATA.conts && !SIZE) {   // size compare has no continent chips: the map fra
         if (sh > share) { share = sh; best = reg; }
       }
       press(share >= .35 ? best : '');
-    }, 250);
+    };
+    syncT = setTimeout(run, 250);
   };
   document.getElementById('zfit').addEventListener('click', () => { clearTimeout(syncT); press('all'); });
   chipCounts();
 }
-document.getElementById('zin').onclick = () => animateTo(zoomTarget(.5, view.x + view.w / 2, view.y + view.h / 2));
-document.getElementById('zout').onclick = () => animateTo(zoomTarget(2, view.x + view.w / 2, view.y + view.h / 2));
+document.getElementById('zin').onclick = () => { animateTo(zoomTarget(.5, view.x + view.w / 2, view.y + view.h / 2)); chipSync(true); };
+document.getElementById('zout').onclick = () => { animateTo(zoomTarget(2, view.x + view.w / 2, view.y + view.h / 2)); chipSync(true); };
 document.getElementById('zfit').onclick = () => animateTo(initialView());
 svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); animUntil = 0; rect = null; chipSync(); const [px, py] = toSvg(e.clientX, e.clientY);
   zoomAt(Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0025)), px, py); }, { passive: false });
@@ -604,7 +621,7 @@ function endPtr(e) {
     if (moved < 12 && downTarget) {
       const now = performance.now();
       if (!PLACE && now - lastTap < 320 && Math.hypot(e.clientX - lastTapXY[0], e.clientY - lastTapXY[1]) < 30) {   // double-tap zoom in
-        const [px, py] = toSvg(e.clientX, e.clientY); animateTo(zoomTarget(.45, px, py)); lastTap = 0;
+        const [px, py] = toSvg(e.clientX, e.clientY); animateTo(zoomTarget(.45, px, py)); chipSync(true); lastTap = 0;
       } else { lastTap = now; lastTapXY = [e.clientX, e.clientY]; tapCountry(downTarget, e); }
     }
     rect = null;
@@ -762,6 +779,15 @@ function showResults(n, secs, saved, delay) {
   const scoreTile = document.getElementById('res-score').closest('.tile');
   scoreTile.classList.remove('perfect');
   if (perfect) { void scoreTile.offsetWidth; scoreTile.classList.add('perfect'); }
+  const rows = contRows(), cEl = document.getElementById('res-conts'), cUl = document.getElementById('res-conts-list');
+  cUl.innerHTML = ''; cEl.hidden = !rows;
+  for (const [label, cn, ct] of rows || []) {
+    const li = document.createElement('li'); li.classList.toggle('done', cn === ct); li.style.setProperty('--p', Math.round(cn / ct * 100) + '%');
+    li.setAttribute('aria-label', `${label} ${cn} of ${ct}`);
+    const a = document.createElement('span'), b = document.createElement('b'), bar = document.createElement('i');
+    a.textContent = label; b.textContent = cn + '/' + ct; bar.setAttribute('aria-hidden', 'true'); a.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-hidden', 'true');
+    li.append(a, b, bar); cUl.append(li);
+  }
   const missed = BORD ? bordMissed : SIZE ? sizeMissed : pool.filter(it => !it.found), ul = document.getElementById('res-miss-list');
   ul.innerHTML = '';
   for (const it of missed) { const li = document.createElement('li'); li.textContent = BORD ? it.t.name + ': ' + it.names.join(', ') : SIZE ? sizeMissLine(it) : tipText(it); ul.append(li); }
@@ -777,7 +803,8 @@ function closeResults() { if (!resEl.classList.contains('on')) return; resEl.cla
 function shareText() {
   if (lastRes.hot) return hotShareText();
   if (SIZE) return `Courter Size compare (${SIZE_METRIC === 'pop' ? 'population' : 'area'}) ${lastRes.n}/${SIZE_N}\n${sizeResults.map(r => r ? '\uD83D\uDFE9' : '\uD83D\uDFE5').join('')}\n` + (/^https?:/.test(location.href) ? location.href + '\n' : '');
-  return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + (lastRes.total || pool.length) + ' in ' + fmt(lastRes.secs) + '\n' +
+  const rows = contRows(), lines = rows ? rows.map(([label, cn, ct]) => { const k = Math.round(cn / ct * 10); return `${label} ${'\uD83D\uDFE9'.repeat(k)}${'\u2B1C'.repeat(10 - k)} ${cn}/${ct}\n`; }).join('') : '';
+  return 'Courter \u2014 ' + DATA.heading + '\n' + lastRes.n + '/' + (lastRes.total || pool.length) + ' in ' + fmt(lastRes.secs) + '\n' + lines +
     (/^https?:/.test(location.href) ? location.href + '\n' : '');
 }
 function copyText(text) {
@@ -879,6 +906,7 @@ const ICON = { check: '<svg class="ico" xmlns="http://www.w3.org/2000/svg" viewB
 // The status line. `sr` ({pre, post}) adds screen-reader-only words around the visible text, e.g. the running count.
 function hot(txt, cls, icon, deg, sr) {
   hotEl.textContent = txt;
+  if (txt) hotEl.dataset.used = '1';
   if (sr) for (const [k, t] of [['pre', sr.pre], ['post', sr.post]]) if (t) {
     const e = document.createElement('span'); e.className = 'sr-only'; e.textContent = t;
     if (k === 'pre') hotEl.prepend(e); else hotEl.append(e);
