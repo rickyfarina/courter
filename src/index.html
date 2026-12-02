@@ -27,6 +27,19 @@
     font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
   .chip.on { display: inline-flex; }
   .chip svg { width: 16px; height: 16px; color: var(--found); flex: none; }
+  .cont { display: none; align-items: center; gap: var(--sp-3); width: 100%; box-sizing: border-box; min-height: 56px; margin-top: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg);
+    color: var(--ink); text-decoration: none;
+    transition: border-color var(--dur) var(--ease), transform var(--dur-fast) var(--ease); }
+  .cont.on { display: flex; }
+  .cont:hover { border-color: var(--accent); }
+  .cont:active { transform: scale(.98); }
+  .cont .ci { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: var(--r-pill);
+    background: var(--accent); color: var(--on-accent); }
+  .cont .ci svg { width: 18px; height: 18px; }
+  .cont .ct { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .cont .cl { font-weight: 600; font-size: var(--fs-md); line-height: 1.25; overflow-wrap: anywhere; }
+  .cont .cw { color: var(--muted); font-size: var(--fs-sm); }
   .games { display: grid; gap: var(--sp-4); margin-top: var(--sp-5); }
   .game { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); }
   .ghead { display: flex; align-items: flex-start; gap: var(--sp-3); margin-bottom: var(--sp-4); }
@@ -79,7 +92,9 @@
     <div class="chip" id="summary" role="status">__ICON_check__<span></span></div>
   </header>
 
-  <main class="games">
+  <main>
+  <a class="cont" id="cont" href="index.html"><span class="ci">__ICON_play__</span><span class="ct"><span class="cl"></span><span class="cw"></span></span></a>
+  <div class="games">
     <section class="game daily" id="daily" aria-labelledby="g0">
       <div class="ghead">
         <div class="gicon">__ICON_calendar__</div>
@@ -198,6 +213,7 @@
       __SIZE__
       </div>
     </section>
+  </div>
   </main>
 
   <footer>Everything runs in your browser and nothing is sent anywhere. Best scores are saved only on this device.</footer>
@@ -241,6 +257,29 @@
     document.getElementById('daily-today').textContent = t;
     document.getElementById('daily-streak').textContent = 'Streak ' + streak;
     if (day !== n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2)) document.getElementById('daily-go').href = 'daily.html?date=' + day;
+  })();
+  (function () {   // Continue row: the quiz finished most recently
+    var best = null, bt = 0;
+    for (var i = 0; i < links.length; i++) {
+      var rec = null;
+      try { rec = JSON.parse(localStorage.getItem('courter:best:' + links[i].getAttribute('data-slug'))); } catch (e) { rec = null; }
+      if (!rec || typeof rec !== 'object' || typeof rec.last !== 'string') continue;
+      var t = Date.parse(rec.last);
+      if (isFinite(t) && t > bt) { bt = t; best = links[i]; }
+    }
+    if (!best) return;
+    var sec = best.closest('section'), h = sec && sec.querySelector('h2'), grp = best.closest('.btns'), g = '';
+    while (grp && (grp = grp.previousElementSibling)) if (grp.classList.contains('gsub')) { g = grp.textContent.trim(); break; }
+    var name = h ? h.textContent.trim() : '', v = best.querySelector('.rl').textContent.trim();
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var d = new Date(bt); d.setHours(0, 0, 0, 0);
+    var days = Math.max(0, Math.round((today - d) / 864e5));
+    var when = days === 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
+    var a = document.getElementById('cont');
+    a.href = best.getAttribute('href');
+    a.querySelector('.cl').textContent = 'Play again: ' + name + (g ? ' (' + g.toLowerCase() + ')' : '') + ' \u00b7 ' + v;
+    a.querySelector('.cw').textContent = 'Last played ' + when;
+    a.classList.add('on');
   })();
   if (done) {
     var chip = document.getElementById('summary');

@@ -200,6 +200,12 @@
   .res-sub { margin: 0 0 var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
   .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
   .tile { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-2); text-align: center; min-width: 0; }
+  .tile.perfect { animation: perfectpulse 450ms var(--ease) 1; }
+  @keyframes perfectpulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+    45% { transform: scale(1.08); border-color: var(--accent); box-shadow: 0 0 16px 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+  }
+  @media (prefers-reduced-motion: reduce) { .tile.perfect { animation: none; } }
   .tile b { display: block; font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tile span { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-xs); }
   .resbest { margin: var(--sp-3) 0 0; min-height: 20px; text-align: center; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -398,10 +404,9 @@ function render() {
       it.ring.setAttribute('r', bigNow ? 0 : rr); it.hit.setAttribute('r', bigNow ? 0 : hr);
     }
     if (it.lbl) {
-      if (DATA.dynLabels) {
-        const show = it.w * ppu >= it.name.length * 5.4 && (it.lx ?? it.cx) > view.x && (it.lx ?? it.cx) < view.x + view.w && (it.ly ?? it.cy) > view.y && (it.ly ?? it.cy) < view.y + view.h;
-        it.lbl.style.display = show ? '' : 'none';
-      }
+      // Every page: show a name only when it fits across its country on screen at this zoom.
+      const show = it.w * ppu >= it.name.length * (DATA.dynLabels ? 5.4 : 5.9) && (it.lx ?? it.cx) > view.x && (it.lx ?? it.cx) < view.x + view.w && (it.ly ?? it.cy) > view.y && (it.ly ?? it.cy) < view.y + view.h;
+      it.lbl.style.display = show ? '' : 'none';
       it.lbl.style.fontSize = fs + 'px';
       it.lbl.style.strokeWidth = (3 / ppu) + 'px';
     }
@@ -648,7 +653,7 @@ const BEST_KEY = 'courter:best:' + SLUG;
 function readBest() {
   try { const b = JSON.parse(localStorage.getItem(BEST_KEY)); return b && typeof b === 'object' ? b : null; } catch (e) { return null; }
 }
-// Records a finished run; returns { isNew, rec } where rec is what was saved.
+// Records a finished run; returns { isNew, rec, oldBest, oldTime } where rec is what was saved and the old* values are the previous record (0 / null when none).
 function saveBest(n, secs) {
   const total = SIZE ? SIZE_N : pool.length, old = readBest();
   const oldBest = old && Number.isFinite(old.best) ? old.best : 0;
@@ -661,7 +666,7 @@ function saveBest(n, secs) {
     plays: (old && Number.isFinite(old.plays) ? old.plays : 0) + 1, last: new Date().toISOString()
   };
   try { localStorage.setItem(BEST_KEY, JSON.stringify(rec)); } catch (e) {}
-  return { isNew, rec };
+  return { isNew, rec, oldBest, oldTime };
 }
 
 // ---------- results card ----------
@@ -680,9 +685,16 @@ function showResults(n, secs, saved, delay) {
   document.getElementById('res-pct').textContent = Math.round(n / total * 100) + '%';
   const bestEl = document.getElementById('res-best'), r = saved.rec;
   bestEl.classList.toggle('new', saved.isNew);
-  if (saved.isNew) bestEl.textContent = 'New best!';
+  if (saved.isNew) {
+    const was = saved.oldBest > 0 && n > saved.oldBest ? ' Was ' + saved.oldBest + ' / ' + total
+      : saved.oldBest > 0 && saved.oldTime != null ? ' Was ' + fmt(saved.oldTime) : '';
+    bestEl.textContent = 'New best!' + was;
+  }
   else if (r.best > 0) bestEl.textContent = 'Best: ' + r.best + ' / ' + total + (r.bestTime != null ? ' in ' + fmt(r.bestTime) : '');
   else bestEl.textContent = '';
+  const scoreTile = document.getElementById('res-score').closest('.tile');
+  scoreTile.classList.remove('perfect');
+  if (perfect) { void scoreTile.offsetWidth; scoreTile.classList.add('perfect'); }
   const missed = BORD ? bordMissed : SIZE ? sizeMissed : pool.filter(it => !it.found), ul = document.getElementById('res-miss-list');
   ul.innerHTML = '';
   for (const it of missed) { const li = document.createElement('li'); li.textContent = BORD ? it.t.name + ': ' + it.names.join(', ') : SIZE ? sizeMissLine(it) : tipText(it); ul.append(li); }

@@ -11,6 +11,7 @@ module.exports = {
   check: make('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   close: make('<path d="M6 6l12 12M18 6L6 18"/>'),
   arrowLeft: make('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+  play: make('<path d="M7 4.5v15l12-7.5z"/>'),
   arrowUp: make('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   share: make('<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>'),
   refresh: make('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>'),

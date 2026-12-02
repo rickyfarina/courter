@@ -149,6 +149,54 @@ async function testResults(browser, file, fails) {
   await context.close();
 }
 
+// Previous-best line and the perfect-run pulse on the results card (africa.html: fast runs through the page's own functions).
+async function testResultsPrevBest(browser, file, fails) {
+  const context = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+  const page = await context.newPage();
+  const mine = [], errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('file://' + path.join(DOCS, file));
+  const slug = file.replace(/\.html$/, ''), key = 'courter:best:' + slug;
+  const total = await page.evaluate(() => DATA.quiz.length);
+  const seed = rec => page.evaluate(([k, r]) => localStorage.setItem(k, JSON.stringify(r)), [key, rec]);
+  const best = () => page.locator('#res-best');
+  const tile = () => page.locator('#res-score').evaluate(e => e.closest('.tile').className);
+  // previous perfect run in 1:40 (100 s): a faster perfect run says Was 1:40
+  await seed({ best: total, total, bestTime: 100, plays: 1, last: new Date().toISOString() });
+  await page.evaluate(() => { start(); items.forEach(markFound); });
+  await page.locator('[role=dialog]').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  const t1 = ((await best().textContent()) || '').trim();
+  if (t1 !== 'New best! Was 1:40') mine.push(`perfect faster run: expected "New best! Was 1:40", got "${t1}"`);
+  if (!/\bperfect\b/.test(await tile())) mine.push('score tile lacks the perfect pulse class on a 100% run');
+  const anim = await page.locator('#res-score').evaluate(e => getComputedStyle(e.closest('.tile')).animationName);
+  if (anim !== 'perfectpulse') mine.push('perfect pulse animation not applied, got ' + anim);
+  // a non-perfect better score: Was n / total
+  await page.click('#res-again');
+  await seed({ best: 3, total, bestTime: null, plays: 1, last: new Date().toISOString() });
+  await page.evaluate(() => { start(); items.slice(0, 5).forEach(markFound); });
+  await page.click('#give');
+  const t2 = ((await best().textContent()) || '').trim();
+  if (t2 !== `New best! Was 3 / ${total}`) mine.push(`better score: expected "New best! Was 3 / ${total}", got "${t2}"`);
+  if (/\bperfect\b/.test(await tile())) mine.push('pulse class left on a non-perfect result');
+  // no previous record: plain New best!
+  await page.click('#res-close');
+  await page.evaluate(k => localStorage.removeItem(k), key);
+  await page.reload();
+  await page.evaluate(() => { start(); items.forEach(markFound); });
+  await page.locator('[role=dialog]').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  const t3 = ((await best().textContent()) || '').trim();
+  if (t3 !== 'New best!') mine.push(`first run: expected "New best!", got "${t3}"`);
+  // replays on the next perfect result
+  await page.click('#res-again');
+  await page.evaluate(() => { start(); items.forEach(markFound); });
+  await page.locator('[role=dialog]').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (!/\bperfect\b/.test(await tile())) mine.push('pulse class missing on a repeated perfect result');
+  for (const e of errors) mine.push(e);
+  fails.push(...mine.map(m => `${file} previous best: ${m}`));
+  console.log(`${mine.length ? 'FAIL' : 'PASS'}  results previous best + perfect pulse on ${file}`);
+  await context.close();
+}
+
 function kindOf(data) {
   if (data.mode === 'capitals') return data.noun === 'capitals' && data.title === 'United States' ? 'state capitals' : 'capitals';
   return data.noun === 'states' ? 'states' : 'countries';
@@ -1851,8 +1899,35 @@ async function testPWA(browser, fails) {
     if (!(await sub('world-size-area')).includes('11/15')) fails.push(`index.html: size compare should show 11/15, got "${await sub('world-size-area')}"`);
     if (/Best/.test(await sub('asia'))) fails.push('index.html: malformed best-score value was not ignored');
     if (!/1 of \d+ quizzes completed/.test(await bp.locator('#summary').textContent())) fails.push('index.html: completed summary chip missing');
+      await bp.close();
+
+    const cc = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+    const cp = await cc.newPage(), cerrs = [];
+    cp.on('pageerror', e => cerrs.push(e.message));
+    const contUrl = 'file://' + path.join(DOCS, 'index.html');
+    await cp.goto(contUrl);
+    if (await cp.locator('#cont').isVisible()) fails.push('index.html: Continue row visible with no records');
+    await cp.evaluate(() => {
+      const ago = d => new Date(Date.now() - d * 864e5).toISOString();
+      localStorage.setItem('courter:best:africa', JSON.stringify({ best: 5, total: 54, bestTime: null, plays: 1, last: ago(5) }));
+      localStorage.setItem('courter:best:europe', JSON.stringify({ best: 5, total: 45, bestTime: null, plays: 1, last: ago(1) }));
+      localStorage.setItem('courter:best:asia', '{not json');
+      localStorage.setItem('courter:best:oceania', JSON.stringify({ best: 1, total: 14, last: 'garbage' }));
+      localStorage.setItem('courter:best:world', '42');
+    });
+    await cp.reload();
+    const cont = cp.locator('#cont');
+    if (!(await cont.isVisible())) fails.push('index.html: Continue row hidden despite records');
+    else {
+      if ((await cont.getAttribute('href')) !== 'europe.html') fails.push(`index.html: Continue should link to europe.html, got ${await cont.getAttribute('href')}`);
+      const ct = ((await cont.textContent()) || '').replace(/\s+/g, ' ');
+      if (!/Play again: Countries/.test(ct) || !/Europe/.test(ct) || !/yesterday/.test(ct)) fails.push(`index.html: Continue text wrong: "${ct}"`);
+      const bb = await cont.boundingBox();
+      if (bb.height < 48 || bb.width < 300) fails.push(`index.html: Continue row is ${bb.width}x${bb.height}`);
+    }
+    for (const e of cerrs) fails.push('index.html: ' + e);
+    await cc.close();
     for (const e of berrs) fails.push('index.html: ' + e);
-    await bp.close();
   }
 
   if (fs.existsSync(path.join(DOCS, 'daily.html')) && (!filters.length || filters.some(w => 'daily.html'.includes(w)))) {
@@ -1873,6 +1948,7 @@ async function testPWA(browser, fails) {
 
   for (const f of ['africa.html', 'africa-place.html'])
     if (fs.existsSync(path.join(DOCS, f)) && (!filters.length || filters.some(w => f.includes(w)))) await testResults(browser, f, fails);
+  if (fs.existsSync(path.join(DOCS, 'africa.html')) && (!filters.length || filters.some(w => 'africa.html'.includes(w)))) await testResultsPrevBest(browser, 'africa.html', fails);
 
   // Test several pages at once; each page waits a lot (prefix delays), so this saves time.
   const queue = files.slice();
