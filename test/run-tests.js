@@ -126,7 +126,7 @@ async function testZoom(page, file, fails) {
         if (id && id !== it.id) out.notOwn.push(`${it.name} (on ${byId[id].name})`);
       }
     }
-    view = { x: 0, y: 0, w: W, h: H }; render();
+    view = { ...FIT }; render();
     return out;
   });
   if (res.off.length) fails.push(`${file}: names off-centre when zoomed: ${res.off.slice(0, 5).join(', ')}`);
@@ -145,7 +145,7 @@ async function testZoom(page, file, fails) {
   let after = await onScreen(before), end = [x + 50, y + 20];
   const drift = Math.hypot(after[0] - end[0], after[1] - end[1]);
   if (drift > 2) fails.push(`${file}: pinch drifted ${drift.toFixed(1)}px from under the fingers`);
-  await page.evaluate(() => { view = { x: 0, y: 0, w: W, h: H }; render(); });
+  await page.evaluate(() => { view = { ...FIT }; render(); });
   await page.waitForTimeout(400);
   before = await under(x, y);
   await page.touchscreen.tap(x, y); await page.waitForTimeout(60); await page.touchscreen.tap(x, y); await page.waitForTimeout(400);
