@@ -222,10 +222,10 @@ function buildPage(key, geo, entries, mode) {
     W: geo.W, H: geo.H, mode, title: R.title, heading: meta.heading, placeholder: meta.placeholder, noun: meta.noun,
     tinyArea: R.tinyArea || 0, noLabel: R.noLabel || [], tinyDim: R.tinyDim || 22, maxZoom: R.maxZoom || 14,
     dynLabels: !!R.dynLabels, atolls: R.atolls || [], context: geo.context, quiz,
+    fade: key !== 'us', // country maps are cut off at their edges; fade them (the US map isn't cut)
   };
   const html = TEMPLATE
     .replace('__TITLE__', () => meta.title)
-    .replace('__BG_CSS__', () => BG.css).replace('__BG_HTML__', () => BG.html)
     .replace('__NORM__', () => norm.toString())
     .replace('__DATA__', () => JSON.stringify(data));
   fs.writeFileSync(path.join(OUT, meta.file), html);
@@ -249,33 +249,6 @@ function compactPath(d) {
     out += cmd; prev = cmd;
   }
   return out;
-}
-
-// A world map strip (two copies side by side) that slowly slides sideways behind every page.
-// It is plain inline SVG + CSS animation: no images to download, and it stops for people who
-// ask their phone to reduce motion.
-function background() {
-  const land = readJson('world-atlas/land-110m.json');
-  const proj = d3.geoEquirectangular().fitExtent([[0, 0], [1600, 800]], { type: 'Sphere' });
-  const p = d3.geoPath(proj).digits(0);
-  const landD = compactPath(p(topojson.feature(land, land.objects.land)));
-  const grat = compactPath(p(d3.geoGraticule().step([20, 20])()));
-  const html = `<div class="bg" aria-hidden="true"><svg class="bg-map" viewBox="0 0 3200 800" preserveAspectRatio="xMinYMid slice">
-<defs><g id="bgw"><path class="bg-grat" d="${grat}"/><path class="bg-land" d="${landD}"/></g></defs>
-<use href="#bgw"/><use href="#bgw" x="1600"/></svg></div>`;
-  const css = `/* Panning world background (generated in build.js) */
-  .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
-    background: radial-gradient(110% 70% at 50% 0%, #0c2a4d 0%, #071a33 45%, #020617 100%); }
-  .bg::after { content: ""; position: absolute; inset: 0;
-    background: radial-gradient(120% 80% at 50% 45%, transparent 30%, rgba(2,6,23,.35) 75%, rgba(2,6,23,.75) 100%); }
-  .bg-map { position: absolute; top: 50%; left: 0; height: 115vh; width: auto; aspect-ratio: 4 / 1;
-    transform: translate3d(0, -50%, 0); animation: bgpan 240s linear infinite; will-change: transform;
-    animation-delay: -60s; /* start over the Atlantic / Europe / Africa instead of the empty Pacific */ }
-  .bg-land { fill: #2563eb; fill-opacity: .32; stroke: #93c5fd; stroke-opacity: .35; stroke-width: 1.2; }
-  .bg-grat { fill: none; stroke: #93c5fd; stroke-opacity: .1; stroke-width: 1; }
-  @keyframes bgpan { to { transform: translate3d(-50%, -50%, 0); } }
-  @media (prefers-reduced-motion: reduce) { .bg-map { animation: none; } }`;
-  return { html, css };
 }
 
 // Coastlines for the spinning globe on the home page: each land outline as a flat list of
@@ -342,6 +315,5 @@ fs.writeFileSync(path.join(OUT, '.nojekyll'), ''); // tells GitHub Pages to serv
 const only = process.argv[2];
 const keys = only ? [only] : ['world', ...COUNTRY_REGIONS, 'us'];
 for (const k of keys) if (!REGIONS[k]) { console.error(`Unknown map "${k}". Use one of: ${Object.keys(REGIONS).join(', ')}`); process.exit(1); }
-const BG = background();
 const pages = keys.flatMap(buildMap);
 if (!only) buildIndex(pages);

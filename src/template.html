@@ -19,7 +19,7 @@
     --muted: #94a3b8;         /* slate-400 */
     --faint: #64748b;         /* slate-500 */
     --line: rgba(148, 163, 184, .16);
-    --sea: #0b2240; --sea-deep: #071629;
+    --sea: #0a1f3c;
     --land: #475569;          /* slate-600 */
     --land-edge: #0f172a;     /* slate-900 */
     --ctx: #1e293b;           /* slate-800 */
@@ -33,17 +33,17 @@
     --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -8px rgba(0,0,0,.6);
   }
   * { box-sizing: border-box; }
-  /* Only <html> gets the solid colour: a background on <body> would cover the panning map behind it. */
-  html { background: var(--bg); }
-  html, body { margin: 0; color: var(--ink);
+  /* Full-screen game: the map fills the whole screen and the controls float on top of it.
+     The page itself never scrolls; all movement is panning and zooming the map. */
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; color: var(--ink); background: var(--sea);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-  __BG_CSS__
-  .wrap { position: relative; max-width: 760px; margin: 0 auto;
-    padding: max(12px, env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
-  .top { position: sticky; top: 0; z-index: 5; margin: 0 -16px; padding: 10px 16px 12px;
-    background: linear-gradient(to bottom, rgba(2,6,23,.92) 70%, rgba(2,6,23,0));
-    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .stage { position: fixed; inset: 0; touch-action: none; background: var(--sea); }
+  /* Top controls. The wrapper lets touches through to the map; only the controls themselves catch them. */
+  .hud { position: fixed; top: 0; left: 0; right: 0; z-index: 5; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(2,6,23,.9) 0, rgba(2,6,23,.75) 65%, rgba(2,6,23,0) 100%); }
+  .hudbox { max-width: 760px; margin: 0 auto; padding: calc(max(12px, env(safe-area-inset-top)) + 10px) 16px 28px; }
+  .hud a, .hud button, .hud input, .hud .ask { pointer-events: auto; }
   .nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
   .back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px 0 8px; margin-left: -8px;
     color: var(--muted); text-decoration: none; font-size: 15px; border-radius: 999px; transition: color .15s, background-color .15s; }
@@ -73,10 +73,8 @@
   .row button { height: 50px; }
   button:hover { background: #334155; }
   button:active { transform: scale(.97); }
-  .mapcard { position: relative; border-radius: 20px; overflow: hidden; touch-action: none; margin-top: 4px;
-    background: radial-gradient(120% 90% at 50% 30%, var(--sea), var(--sea-deep));
-    box-shadow: 0 0 0 1px var(--line), 0 20px 50px -20px rgba(0,0,0,.8); }
-  svg#svg { display: block; width: 100%; height: auto; cursor: grab; user-select: none; -webkit-user-select: none; }
+  svg#svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .edge { stop-color: var(--sea); }
   svg#svg.drag { cursor: grabbing; }
   .ctx { fill: var(--ctx); stroke: var(--land-edge); stroke-width: var(--sw, .6); }
   .c { fill: var(--land); stroke: var(--land-edge); stroke-width: var(--sw, .6); transition: fill .3s; }
@@ -94,21 +92,33 @@
   .hit { fill: transparent; stroke: none; pointer-events: all; }
   .lbl { font-family: var(--round); font-size: 12px; dominant-baseline: central; font-weight: 700; fill: #fff;
     stroke: rgba(2,6,23,.6); stroke-width: 3.5px; paint-order: stroke; text-anchor: middle; pointer-events: none; }
-  .zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .zoom { position: fixed; z-index: 6; right: max(12px, env(safe-area-inset-right)); bottom: calc(64px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 8px; }
   .zoom button { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 12px; font-size: 20px; line-height: 1;
     display: grid; place-items: center; background: var(--panel); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   .zoom svg { width: 18px; height: 18px; }
-  .tip { position: absolute; left: 10px; bottom: 10px; background: var(--panel-solid); border-radius: 12px; padding: 8px 12px;
+  .tip { position: fixed; z-index: 6; left: max(12px, env(safe-area-inset-left)); bottom: calc(64px + env(safe-area-inset-bottom)); background: var(--panel-solid); border-radius: 12px; padding: 8px 12px;
     font-size: 14px; font-weight: 650; box-shadow: var(--shadow), 0 0 0 1px var(--line);
     opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .2s; pointer-events: none; }
   .tip.on { opacity: 1; transform: none; }
-  .list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  /* Bottom strip: what you've found, newest first, swipe sideways for more. */
+  .bottom { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; pointer-events: none;
+    padding: 0 0 calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, rgba(2,6,23,.85), rgba(2,6,23,0)); }
+  .list { display: flex; gap: 6px; height: 40px; align-items: center; overflow-x: auto; padding: 0 12px; pointer-events: auto;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .list::-webkit-scrollbar { display: none; }
+  .chip { flex: none; }
+  /* When the result message shows above the list, lift the zoom buttons and name tip clear of it. */
+  .zoom, .tip { transition: bottom .25s cubic-bezier(.2,.8,.2,1), opacity .2s, transform .2s; }
+  .over .zoom, .over .tip { bottom: calc(var(--done-h, 0px) + 64px + env(safe-area-inset-bottom)); }
   .chip { font-size: 13px; font-weight: 550; padding: 5px 10px; border-radius: 999px; background: var(--raise);
     box-shadow: 0 0 0 1px var(--line); animation: pop .25s cubic-bezier(.2,.8,.2,1); }
   .chip.miss { color: var(--miss); box-shadow: 0 0 0 1px rgba(251,113,133,.4); }
   @keyframes pop { from { opacity: 0; transform: scale(.9); } }
-  .done { margin-top: 14px; padding: 14px 16px; border-radius: 16px; font-size: 15px; font-weight: 600; display: none;
-    background: linear-gradient(135deg, rgba(245,158,11,.16), rgba(52,211,153,.12)); box-shadow: 0 0 0 1px rgba(245,158,11,.3); }
+  .done { margin: 0 12px 8px; padding: 14px 16px; pointer-events: auto;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-radius: 16px; font-size: 15px; font-weight: 600; display: none;
+    background: linear-gradient(135deg, rgba(120,72,6,.85), rgba(6,78,59,.85)); box-shadow: 0 0 0 1px rgba(245,158,11,.4), var(--shadow); }
   .done.on { display: block; }
   /* "Place it" mode */
   .ask { flex: 1; min-width: 0; height: 50px; display: none; align-items: center; gap: 10px; font-size: 19px; padding: 0 16px;
@@ -128,9 +138,8 @@
 </style>
 </head>
 <body>
-__BG_HTML__
-<div class="wrap">
-  <div class="top">
+<div class="stage" id="mapcard"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="hud"><div class="hudbox" id="hudbox">
     <div class="nav">
       <a class="back" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>All quizzes</a>
       <div class="time" id="time">0:00</div>
@@ -148,17 +157,14 @@ __BG_HTML__
       <button id="reset">Reset</button>
     </div>
     <div class="hot" id="hot" aria-live="polite"></div>
-  </div>
-
-  <div class="mapcard" id="mapcard">
-    <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
-    <div class="zoom">
+</div></div>
+<div class="zoom">
       <button id="zin" aria-label="Zoom in">+</button>
       <button id="zout" aria-label="Zoom out">−</button>
       <button id="zfit" aria-label="Reset view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
-    <div class="tip" id="tip"></div>
-  </div>
+<div class="tip" id="tip"></div>
+<div class="bottom" id="bottom">
   <div class="done" id="done"></div>
   <div class="list" id="list"></div>
 </div>
@@ -194,7 +200,21 @@ function mk(tag, attrs, parent) {
   return e;
 }
 svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-const gCtx = mk('g', {}, svg), gC = mk('g', {}, svg), gR = mk('g', {}, svg), gL = mk('g', {}, svg);
+const gCtx = mk('g', {}, svg), gC = mk('g', {}, svg), gE = mk('g', {}, svg), gR = mk('g', {}, svg), gL = mk('g', {}, svg);
+// The map data stops at the edges of its area. On a full screen you can see past them, so fade
+// the land into the sea along each edge instead of showing a hard cut.
+if (DATA.fade) {
+  const B = Math.max(W, H) * .035, FAR = 1e5, defs = mk('defs', {}, svg);
+  for (const [id, x1, y1, x2, y2] of [['fT', 0, 0, 0, 1], ['fB', 0, 1, 0, 0], ['fL', 0, 0, 1, 0], ['fR', 1, 0, 0, 0]]) {
+    const gr = mk('linearGradient', { id, x1, y1, x2, y2 }, defs);
+    mk('stop', { offset: 0, class: 'edge' }, gr); mk('stop', { offset: 1, class: 'edge', 'stop-opacity': 0 }, gr);
+  }
+  mk('rect', { x: -FAR, y: 0, width: 2 * FAR, height: B, fill: 'url(#fT)' }, gE);
+  mk('rect', { x: -FAR, y: H - B, width: 2 * FAR, height: B, fill: 'url(#fB)' }, gE);
+  mk('rect', { x: 0, y: -FAR, width: B, height: 2 * FAR, fill: 'url(#fL)' }, gE);
+  mk('rect', { x: W - B, y: -FAR, width: B, height: 2 * FAR, fill: 'url(#fR)' }, gE);
+  gE.style.pointerEvents = 'none';
+}
 mk('path', { d: DATA.context, class: 'ctx' }, gCtx);
 for (const it of items) {
   it.atoll = (DATA.atolls || []).includes(it.id);
@@ -208,14 +228,40 @@ for (const it of items) {
 }
 
 // ---------- pan / zoom ----------
+// The map fills the screen, so the visible area has the screen's shape (A = height / width),
+// not the map's. FIT is the starting view: the whole map, centred in the space between the
+// controls at the top and the found-list at the bottom. You can't zoom out further than FIT.
 let view = { x: 0, y: 0, w: W, h: H };
 const MINW = W / (DATA.maxZoom || 14);
-let raf = 0;
+let raf = 0, A = H / W, FIT = null, padTop = 0, padBottom = 0;
+function fitView() {
+  const r = svg.getBoundingClientRect();
+  if (!r.width || !r.height) return { x: 0, y: 0, w: W, h: H };
+  A = r.height / r.width;
+  padTop = document.getElementById('hudbox').getBoundingClientRect().bottom - 12;
+  padBottom = r.bottom - document.getElementById('list').getBoundingClientRect().top + 8;
+  const aw = r.width - 24, ah = Math.max(80, r.height - padTop - padBottom);
+  const sc = Math.min(aw / W, ah / H);                 // screen px per map unit
+  return { x: (W - r.width / sc) / 2, y: -(padTop + (ah - H * sc) / 2) / sc, w: r.width / sc, h: r.height / sc };
+}
+function maxW() { return FIT ? FIT.w : W; }
 function clampView() {
-  view.w = Math.max(MINW, Math.min(W, view.w));
-  view.h = view.w * H / W;
-  view.x = Math.max(0, Math.min(W - view.w, view.x));
-  view.y = Math.max(0, Math.min(H - view.h, view.y));
+  view.w = Math.max(MINW, Math.min(maxW(), view.w));
+  view.h = view.w * A;
+  // Keep the map on screen: it can slide a quarter of a screen past its edges (and under the top
+  // controls / bottom list), so pinching and dragging always follow your fingers, but it can't be lost.
+  const u = view.w / (svg.clientWidth || 400);         // map units per screen px
+  const mx = view.w * .25, my = view.h * .25;
+  const x0 = Math.min(0, W - view.w) - mx, x1 = Math.max(0, W - view.w) + mx;
+  const y0 = Math.min(0, H - view.h) - padTop * u - my, y1 = Math.max(0, H - view.h) + padBottom * u + my;
+  view.x = Math.max(x0, Math.min(x1, view.x));
+  view.y = Math.max(y0, Math.min(y1, view.y));
+}
+function refit() {
+  const wasFit = !FIT || view.w >= FIT.w * .98;
+  FIT = fitView();
+  if (wasFit) view = { ...FIT }; else view.h = view.w * A;
+  applyView();
 }
 function render() {
   raf = 0;
@@ -259,13 +305,16 @@ function animateTo(target, ms = 180) {
   };
   anim = requestAnimationFrame(step);
 }
-function zoomTarget(f, px, py) {
-  const nw = Math.max(MINW, Math.min(W, view.w * f)), r = nw / view.w;
-  const w = nw, h = nw * H / W;
-  return { x: Math.max(0, Math.min(W - w, px - (px - view.x) * r)), y: Math.max(0, Math.min(H - h, py - (py - view.y) * r)), w };
+function zoomTarget(f, px, py) { // where zoomAt would end up, for the animated zooms
+  const save = view, nw = Math.max(MINW, Math.min(maxW(), view.w * f)), r = nw / view.w;
+  view = { x: px - (px - save.x) * r, y: py - (py - save.y) * r, w: nw, h: nw * A };
+  clampView();
+  const t = { x: view.x, y: view.y, w: view.w };
+  view = save;
+  return t;
 }
 function zoomAt(f, px, py) { // f<1 zooms in; px,py in svg coords
-  const nw = Math.max(MINW, Math.min(W, view.w * f));
+  const nw = Math.max(MINW, Math.min(maxW(), view.w * f));
   const r = nw / view.w;
   view.x = px - (px - view.x) * r; view.y = py - (py - view.y) * r; view.w = nw;
   applyView();
@@ -277,7 +326,7 @@ function toSvg(clientX, clientY) {
 }
 document.getElementById('zin').onclick = () => animateTo(zoomTarget(.5, view.x + view.w / 2, view.y + view.h / 2));
 document.getElementById('zout').onclick = () => animateTo(zoomTarget(2, view.x + view.w / 2, view.y + view.h / 2));
-document.getElementById('zfit').onclick = () => animateTo({ x: 0, y: 0, w: W });
+document.getElementById('zfit').onclick = () => animateTo({ ...FIT });
 svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); rect = null; const [px, py] = toSvg(e.clientX, e.clientY);
   zoomAt(Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0025)), px, py); }, { passive: false });
 
@@ -301,7 +350,7 @@ svg.addEventListener('pointermove', e => {
     const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     if (lastDist && lastMid && d) {
       const r = rect, [px, py] = toSvg(lastMid[0], lastMid[1]);
-      view.w = Math.max(MINW, Math.min(W, view.w * lastDist / d)); view.h = view.w * H / W;
+      view.w = Math.max(MINW, Math.min(maxW(), view.w * lastDist / d)); view.h = view.w * A;
       view.x = px - (mid[0] - r.left) / r.width * view.w; view.y = py - (mid[1] - r.top) / r.height * view.h;
       applyView();
     }
@@ -364,7 +413,7 @@ function finish(gaveUp) {
   if (gaveUp) {
     for (const it of items) if (!it.found && !it.revealed) {
       it.revealed = true; it.el.classList.add('miss'); if (it.ring) it.ring.classList.add('miss'); addLabel(it);
-      const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = tipText(it); listEl.append(chip);
+      const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = tipText(it); listEl.prepend(chip);
     }
     doneEl.textContent = `You got ${count} of ${items.length}. Missed ${DATA.noun} are in red; tap any one to see ${DATA.mode === 'capitals' ? 'the answer' : 'its name'}.`;
   } else if (PLACE && count < items.length) {
@@ -373,10 +422,11 @@ function finish(gaveUp) {
     doneEl.textContent = `All ${items.length} ${PLACE ? 'placed' : 'found'} in ${fmt(secs)}.`;
   }
   doneEl.classList.add('on');
+  document.body.style.setProperty('--done-h', doneEl.offsetHeight + 8 + 'px'); document.body.classList.add('over');
 }
 function reset() {
   stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
-  nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on');
+  nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on'); document.body.classList.remove('over');
   inp.disabled = false; inp.value = '';
   for (const it of items) {
     it.found = it.revealed = false; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
@@ -492,7 +542,8 @@ if (PLACE) {
   placeReset();
 }
 
-applyView();
+refit();
+addEventListener('resize', refit);
 if (!PLACE) inp.focus();
 </script>
 </body>
