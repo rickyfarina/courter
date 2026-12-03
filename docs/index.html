@@ -29,7 +29,8 @@
     background: linear-gradient(to bottom, rgba(2,6,23,.55), rgba(2,6,23,0) 30%, rgba(2,6,23,0) 70%, rgba(2,6,23,.6)); }
   /* The card that grows to fill the screen when you pick a quiz. Its final look matches the top of a quiz page. */
   .expand { position: fixed; z-index: 50; overflow: hidden; border-radius: 22px; pointer-events: none;
-    background: radial-gradient(110% 70% at 50% 0%, #0c2a4d 0%, #071a33 45%, #020617 100%);
+    /* ends looking like the top of a game page: dark controls fading into the map's sea colour */
+    background: linear-gradient(to bottom, rgba(2,6,23,.9) 0, rgba(2,6,23,.75) 200px, rgba(2,6,23,0) 290px), #0a1f3c;
     transition: top .42s cubic-bezier(.3,.8,.2,1), left .42s cubic-bezier(.3,.8,.2,1), width .42s cubic-bezier(.3,.8,.2,1),
       height .42s cubic-bezier(.3,.8,.2,1), border-radius .42s cubic-bezier(.3,.8,.2,1); }
   .expand::before { content: ""; position: absolute; inset: 0; background: rgba(15,23,42,.92); transition: opacity .42s; }

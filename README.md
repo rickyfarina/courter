@@ -50,13 +50,18 @@ These rules come from the original handoff and are kept on every page:
   doesn't match.
 
 **Look.** One dark "night ocean" theme with an amber accent, green for found and
-red for missed. The home page has a slowly spinning globe behind it; quiz pages
-have a slowly panning flat world map (both stay still if your phone is set to
-reduce motion). On the home page each region is a card with a small map of it and
-buttons for its three quizzes; tapping one makes the card grow to fill the screen,
-then the game opens. Wrong taps in "place it" mode
-are coloured by heat, from red (burning hot) to blue (cold). Every quiz page has
-an "All quizzes" link back to the home page. There is no help text under the maps.
+red for missed. The home page has a slowly spinning globe behind it (still if
+your phone is set to reduce motion). Each region is a card with a small map of it
+and buttons for its three quizzes; tapping one makes the card grow to fill the
+screen, then the game opens.
+
+Each game is a **full-screen map**. The score, typing box and buttons float at the
+top, the zoom buttons at the bottom right, and what you've found runs along the
+bottom as a strip you can swipe sideways. The map starts fitted into the space
+between them; pinch to zoom in, and you can't zoom out past the whole map. Where
+a regional map's data ends, the land fades into the sea instead of stopping at a
+hard edge. Wrong taps in "place it" mode are coloured by heat, from red (burning
+hot) to blue (cold). There is no help text under the maps.
 
 In the **capitals** quizzes you type the capital and its country or state lights
 up. Countries with more than one capital accept any of them (see decisions below).
