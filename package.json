@@ -1,0 +1,20 @@
+{
+  "name": "courter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mobile-first geography map quizzes, built as static pages for GitHub Pages.",
+  "scripts": {
+    "build": "node src/build.js",
+    "test": "node test/run-tests.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "d3-geo": "^3.1.2",
+    "topojson-client": "^3.1.0",
+    "us-atlas": "^3.0.1",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

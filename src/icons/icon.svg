@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Courter app icon: the amber globe from the home page on the night-ocean background.
+       The globe sits inside the middle 60% so phones can crop the square to a circle or squircle. -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="30%" r="80%"><stop offset="0" stop-color="#0c2a4d"/><stop offset="1" stop-color="#020617"/></radialGradient>
+    <radialGradient id="g" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fcd34d"/><stop offset=".55" stop-color="#f59e0b"/><stop offset="1" stop-color="#b45309"/></radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset=".6" stop-color="#f59e0b" stop-opacity=".35"/><stop offset="1" stop-color="#f59e0b" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="190" fill="url(#glow)"/>
+  <circle cx="256" cy="256" r="150" fill="url(#g)"/>
+  <g fill="none" stroke="#1c1917" stroke-opacity=".45" stroke-width="10" stroke-linecap="round">
+    <ellipse cx="256" cy="256" rx="66" ry="150"/>
+    <path d="M106 256h300M124 186h264M124 326h264"/>
+  </g>
+</svg>

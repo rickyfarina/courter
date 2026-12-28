@@ -1,5 +1,7 @@
 # Handoff: World Countries Map Quiz (Sporcle-style)
 
+> **Historical note.** This is the original handoff from claude.ai chat. The project has since been set up as described in `README.md`: country data now lives in `src/data/countries.js`, map settings in `src/regions.js`, and `npm run build` writes every page to `docs/`. The setup and file paths below are out of date; the behavior rules still apply.
+
 ## What this is
 A set of self-contained HTML map quizzes for memorizing every country. The user types a country name, and that country lights up on a map. There are 6 pages: Western Hemisphere, Africa, Europe, Asia, Oceania, plus a World "mega quiz" with all 197 countries. Each page is one static `.html` file with all data inlined, so there's no server and no runtime network access.
 

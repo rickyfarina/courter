@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020617">
+__PWA__
+<title>Courter — Geography Map Quizzes</title>
+<style>
+  /* Same tokens as the quiz pages (Tailwind palette values): night ocean, amber accent. */
+  :root {
+    color-scheme: dark;
+    --bg: #020617; --panel: rgba(15, 23, 42, .66); --raise: rgba(30, 41, 59, .85);
+    --ink: #f1f5f9; --muted: #94a3b8; --line: rgba(148, 163, 184, .16);
+    --accent: #f59e0b; --warn: #fbbf24; --found: #34d399;
+    --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --shadow: 0 1px 0 rgba(255,255,255,.05) inset, 0 1px 2px rgba(0,0,0,.4), 0 12px 32px -12px rgba(0,0,0,.7);
+  }
+  * { box-sizing: border-box; }
+  /* Only <html> gets the solid colour: a background on <body> would cover the panning map behind it. */
+  html { background: var(--bg); }
+  html, body { margin: 0; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  /* Spinning globe behind the home page (drawn by the script at the bottom). */
+  .sky { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(120% 80% at 50% 10%, #0c2a4d 0%, #061428 50%, #020617 100%); }
+  .sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sky::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgba(2,6,23,.55), rgba(2,6,23,0) 30%, rgba(2,6,23,0) 70%, rgba(2,6,23,.6)); }
+  /* The card that grows to fill the screen when you pick a quiz. Its final look matches the top of a quiz page. */
+  .expand { position: fixed; z-index: 50; overflow: hidden; border-radius: 22px; pointer-events: none;
+    /* ends looking like the top of a game page: dark controls fading into the map's sea colour */
+    background: linear-gradient(to bottom, rgba(2,6,23,.9) 0, rgba(2,6,23,.75) 200px, rgba(2,6,23,0) 290px), #0a1f3c;
+    transition: top .42s cubic-bezier(.3,.8,.2,1), left .42s cubic-bezier(.3,.8,.2,1), width .42s cubic-bezier(.3,.8,.2,1),
+      height .42s cubic-bezier(.3,.8,.2,1), border-radius .42s cubic-bezier(.3,.8,.2,1); }
+  .expand::before { content: ""; position: absolute; inset: 0; background: rgba(15,23,42,.92); transition: opacity .42s; }
+  .expand.full { border-radius: 0; }
+  .expand.full::before { opacity: 0; }
+  .expand .inner { position: absolute; top: 0; left: 50%; width: min(100vw, 760px); transform: translateX(-50%);
+    padding: calc(max(12px, env(safe-area-inset-top)) + 10px + 48px) 16px 0; opacity: 0; transition: opacity .3s .12s; }
+  .expand.full .inner { opacity: 1; }
+  .expand .eb { font-size: 12px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--warn); margin-top: 2px; }
+  .expand .tt { font-family: var(--round); font-size: 30px; line-height: 1.05; margin-top: 2px; font-weight: 750; letter-spacing: -.02em; }
+  .card.leaving { opacity: 0; transition: opacity .15s; }
+  .wrap { max-width: 880px; margin: 0 auto;
+    padding: calc(40px + env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom)); }
+  header { margin-bottom: 28px; }
+  .logo { display: inline-flex; align-items: center; gap: 10px; }
+  .logo svg { width: 40px; height: 40px; }
+  h1 { font-family: var(--round); font-size: 44px; line-height: 1; margin: 0; font-weight: 800; letter-spacing: -.03em; }
+  .tagline { font-size: 17px; line-height: 1.5; color: var(--muted); margin: 12px 0 0; max-width: 32ch; text-wrap: pretty; }
+  .tagline b { color: var(--warn); font-weight: 650; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 640px) { .grid { grid-template-columns: 1fr 1fr; } .card.feature { grid-column: 1 / -1; } }
+  .card { position: relative; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "meta thumb" "modes modes";
+    gap: 14px 12px; padding: 16px; border-radius: 22px; background: var(--panel); overflow: hidden;
+    -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+    box-shadow: var(--shadow), 0 0 0 1px var(--line);
+    animation: rise .5s cubic-bezier(.2,.8,.2,1) both; }
+  .card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; } .card:nth-child(4) { animation-delay: .15s; }
+  .card:nth-child(5) { animation-delay: .2s; } .card:nth-child(6) { animation-delay: .25s; } .card:nth-child(7) { animation-delay: .3s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .feature { background: linear-gradient(135deg, rgba(245,158,11,.14), rgba(15,23,42,.66) 55%); }
+  .meta { grid-area: meta; align-self: center; }
+  .meta h2 { font-family: var(--round); font-size: 22px; line-height: 1.15; margin: 0; font-weight: 750; letter-spacing: -.01em; }
+  .feature .meta h2 { font-size: 28px; }
+  .meta span { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .thumb { grid-area: thumb; width: 96px; height: 64px; justify-self: end; }
+  .feature .thumb { width: 150px; height: 80px; }
+  .thumb path { fill: rgba(52,211,153,.75); stroke: rgba(2,6,23,.5); stroke-width: .5; }
+  .modes { grid-area: modes; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .mode { display: grid; place-items: center; min-height: 44px; padding: 0 8px; border-radius: 14px; text-align: center;
+    font-size: 15px; font-weight: 650; text-decoration: none; color: var(--ink); background: var(--raise);
+    box-shadow: 0 0 0 1px var(--line); transition: transform .12s, background-color .15s, color .15s; }
+  .mode:hover { background: #334155; }
+  .mode:active { transform: scale(.97); }
+  .mode-names { background: var(--accent); color: #1c1917; box-shadow: none; }
+  .mode-names:hover { background: var(--warn); }
+  footer { margin-top: 32px; color: var(--muted); font-size: 13px; line-height: 1.6; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true"><canvas id="globe"></canvas></div>
+<div class="wrap">
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <defs><radialGradient id="lg" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fcd34d"/><stop offset=".55" stop-color="#f59e0b"/><stop offset="1" stop-color="#b45309"/></radialGradient></defs>
+        <circle cx="20" cy="20" r="18" fill="url(#lg)"/>
+        <g fill="none" stroke="#1c1917" stroke-opacity=".45" stroke-width="1.4"><ellipse cx="20" cy="20" rx="8" ry="18"/><path d="M2 20h36M5 11h30M5 29h30"/></g>
+      </svg>
+      <h1>Courter</h1>
+    </div>
+    <p class="tagline">Type a name and watch it <b>light up</b> on the map.</p>
+  </header>
+
+  <main class="grid">
+    __CARDS__
+  </main>
+
+  <footer>Works offline once loaded. Nothing you type leaves your phone.</footer>
+</div>
+<script>
+// ---------- spinning globe ----------
+// Land outlines (lon*2, lat*2 pairs) are drawn with an orthographic ("seen from space") projection
+// that turns a little every frame. Parts on the far side are folded onto the globe's edge.
+const LAND = __GLOBE__;
+const cv = document.getElementById('globe'), g = cv.getContext('2d');
+const RAD = Math.PI / 180, TILT = 18 * RAD;           // look slightly down on the northern hemisphere
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let w = 0, h = 0, cx = 0, cy = 0, R = 0, spin = 20, last = 0, raf = 0;
+function size() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  w = innerWidth; h = innerHeight; cv.width = w * dpr; cv.height = h * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  R = Math.min(w * .85, h * .42); cx = w / 2; cy = h * .56;
+}
+const sT = Math.sin(TILT), cT = Math.cos(TILT);
+let P = [0, 0, false];
+function proj(lon, lat) {              // -> screen x, y and whether it faces us
+  const l = (lon + spin) * RAD, f = lat * RAD, cf = Math.cos(f), sf = Math.sin(f), cl = Math.cos(l);
+  P[0] = cx + R * cf * Math.sin(l);
+  P[1] = cy - R * (cT * sf - sT * cf * cl);
+  P[2] = sT * sf + cT * cf * cl >= 0;
+  return P;
+}
+const wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+function ring(r) {
+  const n = r.length / 2, X = new Float32Array(n), Y = new Float32Array(n), V = new Uint8Array(n);
+  let first = -1;
+  for (let i = 0; i < n; i++) { proj(r[2 * i] / 2, r[2 * i + 1] / 2); X[i] = P[0]; Y[i] = P[1]; V[i] = P[2]; if (P[2] && first < 0) first = i; }
+  if (first < 0) return;                       // entirely on the far side
+  g.moveTo(X[first], Y[first]);
+  let hidden = false, a0 = 0, acc = 0, prev = 0;
+  for (let k = 1; k <= n; k++) {
+    const j = (first + k) % n, ang = Math.atan2(Y[j] - cy, X[j] - cx);
+    if (!V[j]) {
+      if (!hidden) { hidden = true; a0 = ang; acc = ang; } else acc += wrap(ang - prev);
+      prev = ang;
+    } else {
+      if (hidden) { acc += wrap(ang - prev); g.arc(cx, cy, R, a0, acc, acc < a0); hidden = false; }
+      g.lineTo(X[j], Y[j]);
+    }
+  }
+}
+function line(pts) {                     // graticule line, skipping the far side
+  let on = false;
+  for (const [lo, la] of pts) { proj(lo, la); if (P[2]) { on ? g.lineTo(P[0], P[1]) : g.moveTo(P[0], P[1]); on = true; } else on = false; }
+}
+const GRAT = [];
+for (let lo = -180; lo < 180; lo += 30) { const m = []; for (let la = -80; la <= 80; la += 4) m.push([lo, la]); GRAT.push(m); }
+for (let la = -60; la <= 60; la += 30) { const m = []; for (let lo = -180; lo <= 180; lo += 4) m.push([lo, la]); GRAT.push(m); }
+function draw() {
+  g.clearRect(0, 0, w, h);
+  const glow = g.createRadialGradient(cx, cy, R * .95, cx, cy, R * 1.25);   // atmosphere
+  glow.addColorStop(0, 'rgba(96,165,250,.28)'); glow.addColorStop(1, 'rgba(96,165,250,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, w, h);
+  const sea = g.createRadialGradient(cx - R * .35, cy - R * .45, R * .1, cx, cy, R);
+  sea.addColorStop(0, '#1e4f8a'); sea.addColorStop(.6, '#0d2a52'); sea.addColorStop(1, '#071a35');
+  g.beginPath(); g.arc(cx, cy, R, 0, 2 * Math.PI); g.fillStyle = sea; g.fill();
+  g.save(); g.clip();
+  g.beginPath(); for (const m of GRAT) line(m);
+  g.strokeStyle = 'rgba(147,197,253,.12)'; g.lineWidth = 1; g.stroke();
+  g.beginPath(); for (const r of LAND) ring(r);
+  g.fillStyle = 'rgba(52,211,153,.30)'; g.fill('evenodd');
+  g.strokeStyle = 'rgba(110,231,183,.45)'; g.lineWidth = 1; g.stroke();
+  const shade = g.createRadialGradient(cx - R * .3, cy - R * .4, R * .2, cx, cy, R * 1.05);  // night side
+  shade.addColorStop(0, 'rgba(2,6,23,0)'); shade.addColorStop(1, 'rgba(2,6,23,.55)');
+  g.fillStyle = shade; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  g.restore();
+}
+function frame(t) {
+  raf = 0;
+  if (last) spin += Math.min(50, t - last) * .006;   // about one turn a minute
+  last = t; draw();
+  if (!still && !document.hidden) raf = requestAnimationFrame(frame);
+}
+size(); draw();
+addEventListener('resize', () => { size(); draw(); });
+document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden && !still && !raf) raf = requestAnimationFrame(frame); });
+if (!still) raf = requestAnimationFrame(frame);
+
+// ---------- tap a quiz: its card grows to fill the screen, then the game opens ----------
+let opening = false;
+document.querySelectorAll('.mode').forEach(a => a.addEventListener('click', e => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button || opening) return;   // new-tab clicks behave normally
+  if (still) return;                                                          // reduce motion: just go
+  e.preventDefault(); opening = true;
+  const card = a.closest('.card'), r = card.getBoundingClientRect();
+  const ov = document.createElement('div');
+  ov.className = 'expand';
+  ov.innerHTML = '<div class="inner"><div class="eb"></div><div class="tt"></div></div>';
+  ov.querySelector('.eb').textContent = a.dataset.eyebrow; ov.querySelector('.tt').textContent = a.dataset.title;
+  Object.assign(ov.style, { top: r.top + 'px', left: r.left + 'px', width: r.width + 'px', height: r.height + 'px' });
+  document.body.appendChild(ov);
+  card.classList.add('leaving');
+  ov.getBoundingClientRect();                                                 // start from the card's size
+  ov.classList.add('full');
+  Object.assign(ov.style, { top: '0px', left: '0px', width: '100vw', height: '100vh' });
+  let gone = false;
+  const go = () => { if (!gone) { gone = true; location.href = a.href; } };
+  ov.addEventListener('transitionend', ev => { if (ev.propertyName === 'height') go(); });
+  setTimeout(go, 600);                                                        // in case transitionend never fires
+}));
+// Coming back with the Back button can restore this page from memory: remove the grown card.
+addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  document.querySelectorAll('.expand').forEach(el => el.remove());
+  document.querySelectorAll('.card.leaving').forEach(el => el.classList.remove('leaving'));
+  opening = false;
+});
+</script>
+</body>
+</html>

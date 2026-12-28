@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020617">
+__PWA__
+<title>__TITLE__</title>
+<style>
+  /* Design tokens. Values are Tailwind palette colours so the look stays consistent:
+     a night-ocean background (slate/blue 950), warm amber accent (Globle-style heat),
+     emerald for found, rose for missed. One dark theme everywhere. */
+  :root {
+    color-scheme: dark;
+    --bg: #020617;            /* slate-950 */
+    --panel: rgba(15, 23, 42, .72);   /* slate-900 glass */
+    --panel-solid: #0f172a;
+    --raise: rgba(30, 41, 59, .8);    /* slate-800 */
+    --ink: #f1f5f9;           /* slate-100 */
+    --muted: #94a3b8;         /* slate-400 */
+    --faint: #64748b;         /* slate-500 */
+    --line: rgba(148, 163, 184, .16);
+    --sea: #0a1f3c;
+    --land: #475569;          /* slate-600 */
+    --land-edge: #0f172a;     /* slate-900 */
+    --ctx: #1e293b;           /* slate-800 */
+    --found: #34d399;         /* emerald-400 */
+    --found-edge: #065f46;    /* emerald-800 */
+    --miss: #fb7185;          /* rose-400 */
+    --warn: #fbbf24;          /* amber-400 */
+    --accent: #f59e0b;        /* amber-500 */
+    --accent-ink: #1c1917;    /* stone-900 */
+    --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -8px rgba(0,0,0,.6);
+  }
+  * { box-sizing: border-box; }
+  /* Full-screen game: the map fills the whole screen and the controls float on top of it.
+     The page itself never scrolls; all movement is panning and zooming the map. */
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; color: var(--ink); background: var(--sea);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  .stage { position: fixed; inset: 0; touch-action: none; background: var(--sea); }
+  /* Top controls. The wrapper lets touches through to the map; only the controls themselves catch them. */
+  .hud { position: fixed; top: 0; left: 0; right: 0; z-index: 5; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(2,6,23,.9) 0, rgba(2,6,23,.75) 65%, rgba(2,6,23,0) 100%); }
+  .hudbox { max-width: 760px; margin: 0 auto; padding: calc(max(12px, env(safe-area-inset-top)) + 10px) 16px 28px; }
+  .hud a, .hud button, .hud input, .hud .ask { pointer-events: auto; }
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px 0 8px; margin-left: -8px;
+    color: var(--muted); text-decoration: none; font-size: 15px; border-radius: 999px; transition: color .15s, background-color .15s; }
+  .back:hover, .back:active { color: var(--ink); background: var(--raise); }
+  .back svg { width: 18px; height: 18px; }
+  .time { font-family: var(--round); font-size: 17px; color: var(--muted); font-variant-numeric: tabular-nums;
+    padding: 4px 10px; border-radius: 999px; background: var(--raise); box-shadow: var(--shadow); }
+  .eyebrow { font-size: 12px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--warn); }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 2px 0 10px; }
+  h1 { font-family: var(--round); font-size: 30px; line-height: 1.05; margin: 2px 0 0; font-weight: 750; letter-spacing: -.02em; text-wrap: balance; }
+  .score { font-family: var(--round); font-size: 30px; line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .score small { font-size: 16px; color: var(--muted); font-weight: 600; }
+  .bar { height: 6px; background: rgba(148,163,184,.15); border-radius: 999px; overflow: hidden; margin-bottom: 12px; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: inherit;
+    background: linear-gradient(90deg, var(--warn), var(--found)); transition: width .3s cubic-bezier(.2,.8,.2,1); }
+  .row { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; min-width: 0; height: 50px; font: inherit; font-size: 18px; padding: 0 16px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); outline: none;
+    box-shadow: var(--shadow); transition: border-color .15s, box-shadow .15s; }
+  input[type=text]::placeholder { color: var(--faint); }
+  input[type=text]:focus { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 4px rgba(245,158,11,.18); }
+  input.bad { animation: shake .25s; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  button { font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; padding: 0 14px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--raise); color: var(--ink); cursor: pointer; box-shadow: var(--shadow);
+    transition: transform .12s, background-color .15s; }
+  .row button { height: 50px; }
+  button:hover { background: #334155; }
+  button:active { transform: scale(.97); }
+  svg#svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .edge { stop-color: var(--sea); }
+  svg#svg.drag { cursor: grabbing; }
+  .ctx { fill: var(--ctx); stroke: var(--land-edge); stroke-width: var(--sw, .6); }
+  .c { fill: var(--land); stroke: var(--land-edge); stroke-width: var(--sw, .6); transition: fill .3s; }
+  .c.found { fill: var(--found); stroke: var(--found-edge); }
+  .c.atoll.found { stroke: var(--found); stroke-width: var(--asw, 3); }
+  .c.atoll.miss { stroke: var(--miss); stroke-width: var(--asw, 3); }
+  .c.miss { fill: var(--miss); stroke: var(--land-edge); }
+  .c.flash { animation: flash .7s; }
+  @keyframes flash { 0%, 100% { filter: none; } 30% { filter: brightness(1.5) drop-shadow(0 0 6px var(--found)); } }
+  /* Ring lines are measured in screen pixels (non-scaling-stroke), so they stay thin at any zoom. */
+  .ring { fill: none; stroke: #cbd5e1; stroke-width: 1px; stroke-dasharray: 3 2; opacity: .7; pointer-events: none;
+    vector-effect: non-scaling-stroke; }
+  .ring.found { stroke: var(--found); stroke-dasharray: none; stroke-width: 1.6px; opacity: 1; }
+  .ring.miss { stroke: var(--miss); stroke-dasharray: none; stroke-width: 1.6px; opacity: 1; }
+  .hit { fill: transparent; stroke: none; pointer-events: all; }
+  .lbl { font-family: var(--round); font-size: 12px; dominant-baseline: central; font-weight: 700; fill: #fff;
+    stroke: rgba(2,6,23,.6); stroke-width: 3.5px; paint-order: stroke; text-anchor: middle; pointer-events: none; }
+  .zoom { position: fixed; z-index: 6; right: max(12px, env(safe-area-inset-right)); bottom: calc(64px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 8px; }
+  .zoom button { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 12px; font-size: 20px; line-height: 1;
+    display: grid; place-items: center; background: var(--panel); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .zoom svg { width: 18px; height: 18px; }
+  .tip { position: fixed; z-index: 6; left: max(12px, env(safe-area-inset-left)); bottom: calc(64px + env(safe-area-inset-bottom)); background: var(--panel-solid); border-radius: 12px; padding: 8px 12px;
+    font-size: 14px; font-weight: 650; box-shadow: var(--shadow), 0 0 0 1px var(--line);
+    opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .2s; pointer-events: none; }
+  .tip.on { opacity: 1; transform: none; }
+  /* Bottom strip: what you've found, newest first, swipe sideways for more. */
+  .bottom { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; pointer-events: none;
+    padding: 0 0 calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, rgba(2,6,23,.85), rgba(2,6,23,0)); }
+  .list { display: flex; gap: 6px; height: 40px; align-items: center; overflow-x: auto; padding: 0 12px; pointer-events: auto;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .list::-webkit-scrollbar { display: none; }
+  .chip { flex: none; }
+  /* When the result message shows above the list, lift the zoom buttons and name tip clear of it. */
+  .zoom, .tip { transition: bottom .25s cubic-bezier(.2,.8,.2,1), opacity .2s, transform .2s; }
+  .over .zoom, .over .tip { bottom: calc(var(--done-h, 0px) + 64px + env(safe-area-inset-bottom)); }
+  .chip { font-size: 13px; font-weight: 550; padding: 5px 10px; border-radius: 999px; background: var(--raise);
+    box-shadow: 0 0 0 1px var(--line); animation: pop .25s cubic-bezier(.2,.8,.2,1); }
+  .chip.miss { color: var(--miss); box-shadow: 0 0 0 1px rgba(251,113,133,.4); }
+  @keyframes pop { from { opacity: 0; transform: scale(.9); } }
+  .done { margin: 0 12px 8px; padding: 14px 16px; pointer-events: auto;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-radius: 16px; font-size: 15px; font-weight: 600; display: none;
+    background: linear-gradient(135deg, rgba(120,72,6,.85), rgba(6,78,59,.85)); box-shadow: 0 0 0 1px rgba(245,158,11,.4), var(--shadow); }
+  .done.on { display: block; }
+  /* "Place it" mode */
+  .ask { flex: 1; min-width: 0; height: 50px; display: none; align-items: center; gap: 10px; font-size: 19px; padding: 0 16px;
+    border-radius: 14px; background: var(--panel); box-shadow: var(--shadow), 0 0 0 1px rgba(245,158,11,.5); }
+  .ask span { color: var(--warn); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .ask b { font-family: var(--round); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 750; }
+  .place .ask { display: flex; }
+  .place #inp { display: none; }
+  .hot { display: none; min-height: 20px; margin: 10px 2px 0; font-size: 14px; font-weight: 650; color: var(--muted); }
+  .place .hot { display: block; }
+  .hot.good { color: var(--found); }
+  .hot.bad { color: var(--warn); }
+  /* hot/cold heat colours for wrong taps, Globle-style */
+  .hot.h0 { color: #ef4444; } .hot.h1 { color: #f97316; } .hot.h2 { color: #fbbf24; } .hot.h3 { color: #7dd3fc; } .hot.h4 { color: #60a5fa; }
+  .c.wrong { fill: var(--warn); }
+  @media (prefers-reduced-motion: reduce) { .chip, .bar i, .tip { animation: none; transition: none; } }
+</style>
+</head>
+<body>
+<div class="stage" id="mapcard"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="hud"><div class="hudbox" id="hudbox">
+    <div class="nav">
+      <a class="back" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>All quizzes</a>
+      <div class="time" id="time">0:00</div>
+    </div>
+    <div class="head">
+      <div><div class="eyebrow" id="eyebrow"></div><h1 id="title"></h1></div>
+      <div class="score"><span id="n">0</span><small> / <span id="tot"></span></small></div>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="row">
+      <div class="ask" id="ask"><span>Find</span><b id="target"></b></div>
+      <input type="text" id="inp" placeholder="Type…" autocomplete="off" autocapitalize="off"
+             autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <button id="give">Give up</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="hot" id="hot" aria-live="polite"></div>
+</div></div>
+<div class="zoom">
+      <button id="zin" aria-label="Zoom in">+</button>
+      <button id="zout" aria-label="Zoom out">−</button>
+      <button id="zfit" aria-label="Reset view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+<div class="tip" id="tip"></div>
+<div class="bottom" id="bottom">
+  <div class="done" id="done"></div>
+  <div class="list" id="list"></div>
+</div>
+
+<script>
+const DATA = __DATA__;
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('svg');
+const inp = document.getElementById('inp');
+const W = DATA.W, H = DATA.H;
+const PLACE = DATA.mode === 'place';   // "place it on the map": the page names a place, you tap it
+if (PLACE) document.body.classList.add('place');
+document.getElementById('eyebrow').textContent = DATA.title;
+document.getElementById('title').textContent = { names: DATA.noun === 'states' ? 'States' : 'Countries', capitals: 'Capitals', place: 'Place it' }[DATA.mode];
+inp.placeholder = DATA.placeholder;
+// In the capitals quizzes the answer is the capital and `place` is its country or state.
+const tipText = it => it.place ? `${it.name} \u2014 ${it.place}` : it.name;
+document.getElementById('tot').textContent = DATA.quiz.length;
+
+// ---------- normalisation + matching ----------
+// Pasted in at build time from src/match.js (the single source of the matching rules).
+__NORM__
+const items = DATA.quiz.map(q => ({
+  ...q, keys: [q.name, ...q.aliases].map(norm), found: false, revealed: false, el: null, ring: null, lbl: null
+}));
+const byId = Object.fromEntries(items.map(i => [i.id, i]));
+
+// ---------- draw ----------
+function mk(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+const gCtx = mk('g', {}, svg), gC = mk('g', {}, svg), gE = mk('g', {}, svg), gR = mk('g', {}, svg), gL = mk('g', {}, svg);
+// The map data stops at the edges of its area. On a full screen you can see past them, so fade
+// the land into the sea along each edge instead of showing a hard cut.
+if (DATA.fade) {
+  const B = Math.max(W, H) * .035, FAR = 1e5, defs = mk('defs', {}, svg);
+  for (const [id, x1, y1, x2, y2] of [['fT', 0, 0, 0, 1], ['fB', 0, 1, 0, 0], ['fL', 0, 0, 1, 0], ['fR', 1, 0, 0, 0]]) {
+    const gr = mk('linearGradient', { id, x1, y1, x2, y2 }, defs);
+    mk('stop', { offset: 0, class: 'edge' }, gr); mk('stop', { offset: 1, class: 'edge', 'stop-opacity': 0 }, gr);
+  }
+  mk('rect', { x: -FAR, y: 0, width: 2 * FAR, height: B, fill: 'url(#fT)' }, gE);
+  mk('rect', { x: -FAR, y: H - B, width: 2 * FAR, height: B, fill: 'url(#fB)' }, gE);
+  mk('rect', { x: 0, y: -FAR, width: B, height: 2 * FAR, fill: 'url(#fL)' }, gE);
+  mk('rect', { x: W - B, y: -FAR, width: B, height: 2 * FAR, fill: 'url(#fR)' }, gE);
+  gE.style.pointerEvents = 'none';
+}
+mk('path', { d: DATA.context, class: 'ctx' }, gCtx);
+for (const it of items) {
+  it.atoll = (DATA.atolls || []).includes(it.id);
+  it.el = mk('path', { d: it.d, class: 'c' + (it.atoll ? ' atoll' : ''), 'data-id': it.id }, gC);
+  if ((it.w < DATA.tinyDim && it.h < DATA.tinyDim) || it.w * it.h < DATA.tinyArea) {
+    it.ring = mk('circle', { cx: it.cx, cy: it.cy, r: 9, class: 'ring' }, gR);
+    it.hit = mk('circle', { cx: it.cx, cy: it.cy, r: 16, class: 'hit', 'data-id': it.id }, gR);
+    it.tiny = true;
+  }
+  it.big = DATA.dynLabels ? true : (it.w > 90 && it.h > 40 && !(DATA.noLabel || []).includes(it.id));
+}
+
+// ---------- pan / zoom ----------
+// The map fills the screen, so the visible area has the screen's shape (A = height / width),
+// not the map's. FIT is the starting view: the whole map, centred in the space between the
+// controls at the top and the found-list at the bottom. You can't zoom out further than FIT.
+let view = { x: 0, y: 0, w: W, h: H };
+const MINW = W / (DATA.maxZoom || 14);
+let raf = 0, A = H / W, FIT = null, padTop = 0, padBottom = 0;
+function fitView() {
+  const r = svg.getBoundingClientRect();
+  if (!r.width || !r.height) return { x: 0, y: 0, w: W, h: H };
+  A = r.height / r.width;
+  padTop = document.getElementById('hudbox').getBoundingClientRect().bottom - 12;
+  padBottom = r.bottom - document.getElementById('list').getBoundingClientRect().top + 8;
+  const aw = r.width - 24, ah = Math.max(80, r.height - padTop - padBottom);
+  const sc = Math.min(aw / W, ah / H);                 // screen px per map unit
+  return { x: (W - r.width / sc) / 2, y: -(padTop + (ah - H * sc) / 2) / sc, w: r.width / sc, h: r.height / sc };
+}
+function maxW() { return FIT ? FIT.w : W; }
+function clampView() {
+  view.w = Math.max(MINW, Math.min(maxW(), view.w));
+  view.h = view.w * A;
+  // Keep the map on screen: it can slide a quarter of a screen past its edges (and under the top
+  // controls / bottom list), so pinching and dragging always follow your fingers, but it can't be lost.
+  const u = view.w / (svg.clientWidth || 400);         // map units per screen px
+  const mx = view.w * .25, my = view.h * .25;
+  const x0 = Math.min(0, W - view.w) - mx, x1 = Math.max(0, W - view.w) + mx;
+  const y0 = Math.min(0, H - view.h) - padTop * u - my, y1 = Math.max(0, H - view.h) + padBottom * u + my;
+  view.x = Math.max(x0, Math.min(x1, view.x));
+  view.y = Math.max(y0, Math.min(y1, view.y));
+}
+function refit() {
+  const wasFit = !FIT || view.w >= FIT.w * .98;
+  FIT = fitView();
+  if (wasFit) view = { ...FIT }; else view.h = view.w * A;
+  applyView();
+}
+function render() {
+  raf = 0;
+  svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+  const k = view.w / W;                 // keep ring / label sizes steady on screen
+  const ppu = (svg.clientWidth || 400) / view.w;      // screen px per svg unit
+  // Rings and invisible tap circles for tiny countries: never bigger than 12 px / 22 px on screen,
+  // so deep in a zoom they don't spread over (and steal taps from) the neighbours.
+  const rr = Math.min(9 * Math.max(k, .25), 12 / ppu), hr = Math.min(16 * Math.max(k, .25), 22 / ppu);
+  // Border lines thin out as you zoom so they don't turn into thick bands (every page, not just World).
+  svg.style.setProperty('--sw', (.6 * Math.min(1, 2.2 * k + .08)));
+  svg.style.setProperty('--asw', (3 * Math.min(1, 2.2 * k + .08)));
+  const fs = (DATA.dynLabels ? 11 : 12) / ppu;   // names stay the same size on screen at every zoom
+  for (const it of items) {
+    if (it.ring) {
+      // Once the country itself is 30 px across on screen it can be tapped directly: drop the helpers.
+      const bigNow = Math.max(it.w, it.h) * ppu >= 30;
+      it.ring.setAttribute('r', bigNow ? 0 : rr); it.hit.setAttribute('r', bigNow ? 0 : hr);
+    }
+    if (it.lbl) {
+      if (DATA.dynLabels) {
+        const show = it.w * ppu >= it.name.length * 5.4 && it.lx > view.x && it.lx < view.x + view.w && it.ly > view.y && it.ly < view.y + view.h;
+        it.lbl.style.display = show ? '' : 'none';
+      }
+      it.lbl.style.fontSize = fs + 'px';
+      it.lbl.style.strokeWidth = (3 / ppu) + 'px';
+    }
+  }
+}
+function applyView() { clampView(); if (!raf) raf = requestAnimationFrame(render); }
+// smooth animated zoom for buttons / double-tap
+let anim = 0;
+function animateTo(target, ms = 180) {
+  cancelAnimationFrame(anim);
+  const from = { ...view }, t0 = performance.now();
+  const step = now => {
+    const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+    view.x = from.x + (target.x - from.x) * e; view.y = from.y + (target.y - from.y) * e;
+    view.w = from.w + (target.w - from.w) * e; applyView();
+    if (p < 1) anim = requestAnimationFrame(step);
+  };
+  anim = requestAnimationFrame(step);
+}
+function zoomTarget(f, px, py) { // where zoomAt would end up, for the animated zooms
+  const save = view, nw = Math.max(MINW, Math.min(maxW(), view.w * f)), r = nw / view.w;
+  view = { x: px - (px - save.x) * r, y: py - (py - save.y) * r, w: nw, h: nw * A };
+  clampView();
+  const t = { x: view.x, y: view.y, w: view.w };
+  view = save;
+  return t;
+}
+function zoomAt(f, px, py) { // f<1 zooms in; px,py in svg coords
+  const nw = Math.max(MINW, Math.min(maxW(), view.w * f));
+  const r = nw / view.w;
+  view.x = px - (px - view.x) * r; view.y = py - (py - view.y) * r; view.w = nw;
+  applyView();
+}
+let rect = null;
+function toSvg(clientX, clientY) {
+  const r = rect || svg.getBoundingClientRect();
+  return [view.x + (clientX - r.left) / r.width * view.w, view.y + (clientY - r.top) / r.height * view.h];
+}
+document.getElementById('zin').onclick = () => animateTo(zoomTarget(.5, view.x + view.w / 2, view.y + view.h / 2));
+document.getElementById('zout').onclick = () => animateTo(zoomTarget(2, view.x + view.w / 2, view.y + view.h / 2));
+document.getElementById('zfit').onclick = () => animateTo({ ...FIT });
+svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); rect = null; const [px, py] = toSvg(e.clientX, e.clientY);
+  zoomAt(Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0025)), px, py); }, { passive: false });
+
+const ptrs = new Map(); let moved = 0, lastDist = 0, lastMid = null, downTarget = null, lastTap = 0, lastTapXY = [0, 0];
+svg.addEventListener('pointerdown', e => {
+  cancelAnimationFrame(anim); rect = svg.getBoundingClientRect();
+  svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  moved = 0; downTarget = e.target; svg.classList.add('drag');
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; lastDist = Math.hypot(a[0] - b[0], a[1] - b[1]); lastMid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+});
+svg.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (ptrs.size === 1) {
+    const r = rect, dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+    moved += Math.abs(dx) + Math.abs(dy);
+    view.x -= dx / r.width * view.w; view.y -= dy / r.height * view.h; applyView();
+  } else if (ptrs.size === 2) {
+    // Pinch: the map point that was under the middle of your two fingers moves to the new middle,
+    // scaled by how far the fingers spread. So zooming and sliding at the same time both follow the fingers.
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (lastDist && lastMid && d) {
+      const r = rect, [px, py] = toSvg(lastMid[0], lastMid[1]);
+      view.w = Math.max(MINW, Math.min(maxW(), view.w * lastDist / d)); view.h = view.w * A;
+      view.x = px - (mid[0] - r.left) / r.width * view.w; view.y = py - (mid[1] - r.top) / r.height * view.h;
+      applyView();
+    }
+    lastDist = d; lastMid = mid; moved += 10;
+  }
+});
+function endPtr(e) {
+  ptrs.delete(e.pointerId); lastDist = 0; lastMid = null;
+  if (!ptrs.size) {
+    svg.classList.remove('drag');
+    if (moved < 12 && downTarget) {
+      const now = performance.now();
+      if (!PLACE && now - lastTap < 320 && Math.hypot(e.clientX - lastTapXY[0], e.clientY - lastTapXY[1]) < 30) {   // double-tap zoom in
+        const [px, py] = toSvg(e.clientX, e.clientY); animateTo(zoomTarget(.45, px, py)); lastTap = 0;
+      } else { lastTap = now; lastTapXY = [e.clientX, e.clientY]; tapCountry(downTarget, e); }
+    }
+    rect = null;
+  }
+}
+svg.addEventListener('pointerup', endPtr); svg.addEventListener('pointercancel', endPtr);
+
+// ---------- tap to see a name ----------
+const tip = document.getElementById('tip'); let tipT;
+function showTip(txt) { tip.textContent = txt; tip.classList.add('on'); clearTimeout(tipT); tipT = setTimeout(() => tip.classList.remove('on'), 2000); }
+function tapCountry(t, e) {
+  const it = byId[t.getAttribute && t.getAttribute('data-id')];
+  if (PLACE && !over) return guess(it ? it.id : null, e && toSvg(e.clientX, e.clientY));
+  if (it && (it.found || it.revealed)) showTip(tipText(it));
+}
+
+// ---------- game state ----------
+let count = 0, started = false, t0 = 0, timer = null, over = false;
+const nEl = document.getElementById('n'), bar = document.getElementById('bar'), timeEl = document.getElementById('time');
+const listEl = document.getElementById('list'), doneEl = document.getElementById('done');
+function fmt(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function start() { if (started) return; started = true; t0 = Date.now();
+  timer = setInterval(() => { timeEl.textContent = fmt(Math.floor((Date.now() - t0) / 1000)); }, 250); }
+function stop() { clearInterval(timer); }
+
+function addLabel(it, cls) {
+  if (!it.big || it.lbl) return;
+  // Centred on the label point both ways (dominant-baseline: central in the CSS). The old fixed
+  // "+4" nudge grew with zoom and pushed names off their country.
+  it.lbl = mk('text', { x: it.lx, y: it.ly, class: 'lbl' }, gL);
+  it.lbl.textContent = it.name; applyView();
+}
+function markFound(it) {
+  it.found = true; count++; nEl.textContent = count; bar.style.width = (count / items.length * 100) + '%';
+  it.el.classList.add('found', 'flash'); setTimeout(() => it.el.classList.remove('flash'), 800);
+  if (it.ring) it.ring.classList.add('found');
+  addLabel(it);
+  const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = tipText(it);
+  listEl.prepend(chip);
+  showTip(tipText(it));
+  if (!PLACE && count === items.length) finish();
+}
+function finish(gaveUp) {
+  over = true; stop(); inp.disabled = true;
+  const secs = Math.floor((Date.now() - t0) / 1000);
+  if (gaveUp) {
+    for (const it of items) if (!it.found && !it.revealed) {
+      it.revealed = true; it.el.classList.add('miss'); if (it.ring) it.ring.classList.add('miss'); addLabel(it);
+      const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = tipText(it); listEl.prepend(chip);
+    }
+    doneEl.textContent = `You got ${count} of ${items.length}. Missed ${DATA.noun} are in red; tap any one to see ${DATA.mode === 'capitals' ? 'the answer' : 'its name'}.`;
+  } else if (PLACE && count < items.length) {
+    doneEl.textContent = `You placed ${count} of ${items.length} within 3 taps, in ${fmt(secs)}. The ones you missed are in red.`;
+  } else {
+    doneEl.textContent = `All ${items.length} ${PLACE ? 'placed' : 'found'} in ${fmt(secs)}.`;
+  }
+  doneEl.classList.add('on');
+  document.body.style.setProperty('--done-h', doneEl.offsetHeight + 8 + 'px'); document.body.classList.add('over');
+}
+function reset() {
+  stop(); started = false; over = false; count = 0; timeEl.textContent = '0:00';
+  nEl.textContent = 0; bar.style.width = '0'; listEl.innerHTML = ''; doneEl.classList.remove('on'); document.body.classList.remove('over');
+  inp.disabled = false; inp.value = '';
+  for (const it of items) {
+    it.found = it.revealed = false; it.el.setAttribute('class', 'c' + (it.atoll ? ' atoll' : ''));
+    if (it.ring) it.ring.setAttribute('class', 'ring');
+    if (it.lbl) { it.lbl.remove(); it.lbl = null; }
+  }
+  document.getElementById('zfit').click();
+  if (PLACE) placeReset(); else inp.focus();
+}
+document.getElementById('reset').onclick = reset;
+document.getElementById('give').onclick = () => { if (!over) { start(); finish(true); } };
+
+// ---------- typing ----------
+let pend = null;
+function check(final) {
+  const v = norm(inp.value);
+  if (!v) return;
+  const hit = items.find(it => it.keys.includes(v));
+  if (!hit) return;
+  // If the text is also the start of a longer, not-yet-found answer (Dominica / Dominican Republic), wait briefly.
+  const longer = items.some(it => !it.found && it !== hit && it.keys.some(k => k.startsWith(v) && k !== v));
+  if (longer && !final) {
+    clearTimeout(pend);
+    pend = setTimeout(() => { if (norm(inp.value) === v) check(true); }, 900);
+    return;
+  }
+  inp.value = '';
+  if (hit.found) { // already have it: pulse it
+    hit.el.classList.add('flash'); setTimeout(() => hit.el.classList.remove('flash'), 800); showTip(tipText(hit) + ' (already found)');
+    return;
+  }
+  start(); markFound(hit);
+}
+inp.addEventListener('input', () => { if (inp.value.trim()) start(); check(false); });
+inp.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { const before = count; check(true); if (count === before && inp.value) { inp.classList.add('bad'); setTimeout(() => inp.classList.remove('bad'), 300); } }
+});
+// ---------- "place it on the map" mode ----------
+// The page names a place; you tap it. A wrong tap says how far off you were (km) and which
+// way to go, plus "warmer" / "colder" compared with your previous tap. After 3 wrong taps
+// the answer is shown in red and the next place comes up.
+const MAX_TRIES = 3;
+let order = [], pos = 0, tries = 0, lastKm = null;
+const hotEl = document.getElementById('hot'), targetEl = document.getElementById('target');
+function current() { return over ? null : items[order[pos]] || null; }
+function hot(txt, cls) { hotEl.textContent = txt; hotEl.className = 'hot' + (cls ? ' ' + cls : ''); }
+function showTarget() { const t = current(); targetEl.textContent = t ? t.name : ''; }
+function placeReset() {
+  order = items.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  pos = 0; tries = 0; lastKm = null; hot('Tap it on the map.'); showTarget();
+}
+function forceTarget(id) { // used by the tests: make `id` the current target
+  const i = items.indexOf(byId[id]); order.splice(order.indexOf(i), 1); order.splice(pos, 0, i); showTarget();
+}
+// Great-circle distance in km and the direction words, from real-world centres.
+const RAD = Math.PI / 180;
+function km(a, b) {
+  const dLat = (b.lat - a.lat) * RAD, dLon = (b.lon - a.lon) * RAD;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+// Size of the whole quiz area, so "hot" means the same thing on the US map and the world map.
+let span = 1;
+for (const a of items) for (const b of items) span = Math.max(span, km(a, b));
+// Rough km per map unit, for taps on the sea where there's no country centre to measure from.
+const kmPerUnit = (() => { const r = []; for (let i = 0; i < items.length; i++) { const a = items[i], b = items[(i * 7 + 3) % items.length];
+  const d = Math.hypot(a.cx - b.cx, a.cy - b.cy); if (d > 20) r.push(km(a, b) / d); } r.sort((x, y) => x - y); return r[r.length >> 1] || 1; })();
+const DIRS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'], ARROWS = '\u2191\u2197\u2192\u2198\u2193\u2199\u2190\u2196';
+function direction(fx, fy, tx, ty) { // on-screen direction from the tap to the target (up = north on these maps)
+  const ang = Math.atan2(tx - fx, -(ty - fy)) / RAD;  // 0 = up, 90 = right
+  const i = ((Math.round(ang / 45) % 8) + 8) % 8;
+  return ARROWS[i] + ' ' + DIRS[i];
+}
+const HEAT_STEPS = [.04, .1, .2, .35];
+function heatLevel(d) { const f = d / span, i = HEAT_STEPS.findIndex(s => f < s); return i < 0 ? 4 : i; }
+function heat(d) { return ['Burning hot', 'Hot', 'Warm', 'Cool', 'Cold'][heatLevel(d)]; }
+function guess(id, pt) {
+  const t = current(); if (!t) return;
+  start();
+  if (id === t.id) {
+    markFound(t);
+    hot(`\u2713 ${t.name}${tries ? ` (on try ${tries + 1})` : ''}`, 'good');
+    return next();
+  }
+  tries++;
+  const tapped = id ? byId[id] : null;
+  const from = tapped ? [tapped.lx, tapped.ly] : (pt || [t.lx, t.ly]);
+  const d = tapped ? km(tapped, t) : Math.hypot(from[0] - t.lx, from[1] - t.ly) * kmPerUnit;
+  if (tapped) { tapped.el.classList.add('wrong'); setTimeout(() => tapped.el.classList.remove('wrong'), 900); showTip(`That's ${tapped.name}`); }
+  if (tries >= MAX_TRIES) { // reveal and move on
+    t.revealed = true; t.el.classList.add('miss', 'flash'); setTimeout(() => t.el.classList.remove('flash'), 800);
+    if (t.ring) t.ring.classList.add('miss'); addLabel(t);
+    const chip = document.createElement('span'); chip.className = 'chip miss'; chip.textContent = t.name; listEl.prepend(chip);
+    hot(`\u2717 ${t.name} is the one in red.`, 'bad');
+    return next();
+  }
+  const trend = lastKm == null ? '' : d < lastKm - 1 ? ' Warmer.' : d > lastKm + 1 ? ' Colder.' : '';
+  lastKm = d;
+  const rounded = d < 100 ? Math.max(10, Math.round(d / 10) * 10) : Math.round(d / 50) * 50;
+  hot(`${heat(d)}: about ${rounded.toLocaleString('en-US')} km off. Go ${direction(from[0], from[1], t.lx, t.ly)}.${trend} (${MAX_TRIES - tries} ${MAX_TRIES - tries === 1 ? 'try' : 'tries'} left)`, 'h' + heatLevel(d));
+}
+function next() {
+  pos++; tries = 0; lastKm = null;
+  if (pos >= order.length) { finish(); targetEl.textContent = 'Done'; } else showTarget();
+}
+document.getElementById('give').textContent = PLACE ? 'Skip' : 'Give up';
+if (PLACE) {
+  // In this mode the first button skips the current place (it is shown in red) instead of ending the game.
+  document.getElementById('give').onclick = () => {
+    const t = current(); if (!t) return; start(); tries = MAX_TRIES - 1; guess(null, [-1e6, -1e6]);
+  };
+  placeReset();
+}
+
+refit();
+addEventListener('resize', refit);
+if (!PLACE) inp.focus();
+</script>
+</body>
+</html>
