@@ -18,6 +18,23 @@ const STATES = require('./data/us-states');
 const { norm } = require('./match');
 
 const OUT = path.join(__dirname, '..', 'docs');
+const crypto = require('crypto');
+
+// ---------- web app ("Add to Home Screen") ----------
+// Every page gets the same few lines: the manifest (name, icon, colours, opens full-screen),
+// iPhone-specific versions of the same, and a script that installs the offline helper (sw.js).
+// The helper only runs on a real web address (https or localhost), not when a file is opened directly.
+const PWA_HEAD = `<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Courter">
+<script>
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>`;
 const TEMPLATE = fs.readFileSync(path.join(__dirname, 'template.html'), 'utf8');
 const COUNTRY_REGIONS = ['western', 'africa', 'europe', 'asia', 'oceania'];
 
@@ -226,6 +243,7 @@ function buildPage(key, geo, entries, mode) {
   };
   const html = TEMPLATE
     .replace('__TITLE__', () => meta.title)
+    .replace('__PWA__', () => PWA_HEAD)
     .replace('__NORM__', () => norm.toString())
     .replace('__DATA__', () => JSON.stringify(data));
   fs.writeFileSync(path.join(OUT, meta.file), html);
@@ -304,9 +322,33 @@ function buildIndex(pages) {
     </section>`;
   }).join('\n    ');
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
-    .replace('__GLOBE__', () => globeData()).replace('__CARDS__', () => cards);
+    .replace('__PWA__', () => PWA_HEAD).replace('__GLOBE__', () => globeData()).replace('__CARDS__', () => cards);
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
   console.log('index.html');
+}
+
+// The manifest, icons and offline helper. The helper's cache name includes a fingerprint of
+// every page, so each new build replaces what phones have saved.
+function buildWebApp() {
+  fs.mkdirSync(path.join(OUT, 'icons'), { recursive: true });
+  for (const f of ['icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'])
+    fs.copyFileSync(path.join(__dirname, 'icons', f), path.join(OUT, 'icons', f));
+  fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({
+    name: 'Courter: Geography Map Quizzes', short_name: 'Courter',
+    description: 'Type a country, state or capital and watch it light up on the map.',
+    start_url: './index.html', scope: './', display: 'standalone', orientation: 'any',
+    background_color: '#020617', theme_color: '#020617',
+    icons: [
+      { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+      { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      { src: 'icons/icon.svg', sizes: 'any', type: 'image/svg+xml' },
+    ],
+  }, null, 2));
+  const hash = crypto.createHash('sha1');
+  for (const f of fs.readdirSync(OUT).sort()) if (f.endsWith('.html') || f.endsWith('.webmanifest')) hash.update(fs.readFileSync(path.join(OUT, f)));
+  const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8').replace('__VERSION__', hash.digest('hex').slice(0, 10));
+  fs.writeFileSync(path.join(OUT, 'sw.js'), sw);
+  console.log('manifest.webmanifest, sw.js, icons/');
 }
 
 // ---------- run ----------
@@ -316,4 +358,4 @@ const only = process.argv[2];
 const keys = only ? [only] : ['world', ...COUNTRY_REGIONS, 'us'];
 for (const k of keys) if (!REGIONS[k]) { console.error(`Unknown map "${k}". Use one of: ${Object.keys(REGIONS).join(', ')}`); process.exit(1); }
 const pages = keys.flatMap(buildMap);
-if (!only) buildIndex(pages);
+if (!only) { buildIndex(pages); buildWebApp(); }

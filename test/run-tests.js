@@ -199,6 +199,43 @@ async function testPlacePage(page, file, fails) {
   return `${total} targets placed`;
 }
 
+// Web-app check: serve docs/ at http://localhost (like GitHub Pages would), then check the manifest
+// and icons load, the offline helper installs, and a visited quiz still opens with the network off.
+async function testWebApp(browser, fails) {
+  const http = require('http');
+  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+  const server = http.createServer((req, res) => {
+    const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
+    const file = path.join(DOCS, rel);
+    if (!file.startsWith(DOCS) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise(r => server.listen(0, 'localhost', r));
+  const base = `http://localhost:${server.address().port}/`;
+  const context = await browser.newContext({ ...devices['iPhone 14 Pro'] });
+  try {
+    const page = await context.newPage();
+    await page.goto(base);
+    const man = await page.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json());
+    if (man.display !== 'standalone' || !man.icons || man.icons.length < 2) fails.push('web app: manifest is missing display/icons');
+    for (const ic of man.icons) { const r = await page.request.get(base + ic.src); if (!r.ok()) fails.push(`web app: icon ${ic.src} missing`); }
+    const ok = await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise(r => setTimeout(() => r(false), 5000))]));
+    if (!ok) fails.push('web app: offline helper (sw.js) did not install');
+    await page.reload(); await page.waitForLoadState('networkidle');      // now controlled by the helper
+    await page.goto(base + 'europe.html'); await page.waitForLoadState('networkidle');
+    await context.setOffline(true);
+    for (const u of ['index.html', 'europe.html']) {
+      try {
+        await page.goto(base + u);
+        const ok2 = await page.evaluate(() => !!document.querySelector(location.pathname.endsWith('index.html') ? '.card' : '#svg path'));
+        if (!ok2) fails.push(`web app: ${u} opened offline but is empty`);
+      } catch (e) { fails.push(`web app: ${u} did not open offline (${e.message.split('\n')[0]})`); }
+    }
+    console.log('web app: manifest, icons, offline helper and offline reload checked');
+  } finally { await context.close(); server.close(); }
+}
+
 (async () => {
   const filters = process.argv.slice(2);
   if (!fs.existsSync(DOCS)) { console.error('No docs/ folder. Run "npm run build" first.'); process.exit(1); }
@@ -245,6 +282,7 @@ async function testPlacePage(page, file, fails) {
     console.log(`${mine.length ? 'FAIL' : 'PASS'}  ${file.padEnd(24)} ${summary || ''}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     await page.close();
   }
+  if (!filters.length) await testWebApp(browser, fails);
   await Promise.all(Array.from({ length: Number(process.env.TEST_WORKERS) || 4 }, worker));
   await browser.close();
   if (fails.length) { console.log('\nProblems:\n  ' + fails.join('\n  ')); process.exit(1); }
